@@ -1,8 +1,17 @@
 {
   "name": "@velocity-bpa/n8n-nodes-kraken-exchange",
   "version": "1.1.0",
-  "description": "n8n community node for the Kraken Exchange Spot REST API: public market data, order lifecycle, trades, account balances, ledgers, funding, Earn, and report exports with HMAC-SHA512 request signing.",
+  "description": "n8n community node for the Kraken Exchange Spot REST API. Covers public market data, trading (orders, batch orders, dead-man's switch), trade history and positions, account balances and exports, ledgers, deposits, withdrawals, and Kraken Earn. Private requests are signed with HMAC-SHA512.",
   "license": "SEE LICENSE IN LICENSE.md",
+  "homepage": "https://github.com/velocity-bpa/n8n-nodes-kraken-exchange",
+  "author": {
+    "name": "Velocity BPA",
+    "url": "https://velobpa.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Velocity-BPA/n8n-nodes-kraken-exchange.git"
+  },
   "keywords": [
     "n8n-community-node-package",
     "n8n",
@@ -14,22 +23,7 @@
     "exchange",
     "velocity-bpa"
   ],
-  "homepage": "https://github.com/Velocity-BPA/n8n-nodes-kraken-exchange",
-  "author": {
-    "name": "Velocity BPA",
-    "url": "https://velobpa.com"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/Velocity-BPA/n8n-nodes-kraken-exchange.git"
-  },
-  "bugs": {
-    "url": "https://github.com/Velocity-BPA/n8n-nodes-kraken-exchange/issues"
-  },
   "main": "index.js",
-  "engines": {
-    "node": ">=18.0.0"
-  },
   "scripts": {
     "build": "tsc && gulp build:icons",
     "dev": "tsc --watch",
@@ -69,5 +63,8 @@
   },
   "peerDependencies": {
     "n8n-workflow": "*"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
