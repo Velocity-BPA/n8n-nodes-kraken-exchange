@@ -13,14 +13,17 @@ jobs:
         with:
           node-version: '20'
           registry-url: 'https://registry.npmjs.org'
+      - name: Tag must match package.json version
+        run: test "v$(node -p "require('./package.json').version")" = "${{ github.event.release.tag_name }}"
       - name: Install
-        run: npm install --no-frozen-lockfile
-        continue-on-error: true
-      - name: Install fallback
-        run: npm install --no-frozen-lockfile --ignore-scripts
+        run: npm install --no-audit --no-fund
       - name: Build
-        run: (node_modules/.bin/tsc --noEmitOnError false --skipLibCheck true || true) && (node_modules/.bin/gulp build:icons || true)
+        run: npm run build
+      - name: Test
+        run: npm test
+      - name: Declared node files exist
+        run: node -e "const p=require('./package.json');const fs=require('fs');for(const f of [...p.n8n.nodes,...p.n8n.credentials]){if(!fs.existsSync(f)){console.error('missing '+f);process.exit(1)}}"
       - name: Publish
-        run: npm publish --access public --ignore-scripts
+        run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
