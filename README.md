@@ -8,26 +8,25 @@
 >
 > For licensing information, visit https://velobpa.com/licensing or contact licensing@velobpa.com.
 
-This n8n community node integrates with the Kraken cryptocurrency exchange REST API. It provides 8 resources (Market, Order, Trade, Account, Ledger, Funding, Earn, and Export) covering public market data, order placement and management, trade history, balances, ledger queries, deposits and withdrawals, Earn staking strategies, and data export reports. It lets you build crypto trading, monitoring, reconciliation, and reporting workflows in n8n.
+This n8n community node integrates with the Kraken Exchange REST API. It provides 8 resources (Market, Order, Trade, Account, Ledger, Deposit, Withdrawal, and Earn) so you can retrieve market data, place and manage orders, review trade and ledger history, manage funding, and allocate funds to Earn strategies from your n8n workflows. Authentication uses a Kraken API key and private key pair, and request signing is handled by the node.
 
 ![n8n Community Node](https://img.shields.io/badge/n8n-Community%20Node-blue)
 ![License](https://img.shields.io/badge/license-BSL--1.1-blue)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)
-![Kraken](https://img.shields.io/badge/Kraken-REST%20API-5741d9)
-![Crypto Exchange](https://img.shields.io/badge/Crypto-Exchange-orange)
-![Trading](https://img.shields.io/badge/Trading-Automation-green)
+![Kraken](https://img.shields.io/badge/Kraken-Exchange-blueviolet)
+![Crypto Trading](https://img.shields.io/badge/Crypto-Trading-orange)
+![API Key Auth](https://img.shields.io/badge/auth-API%20Key-green)
 
 ## Features
 
-- **Public Market Data** - Access server time, system status, assets, tradable pairs, tickers, OHLC candles, order books, recent trades, and spreads without exposing trading permissions
-- **Full Order Lifecycle** - Place, batch, edit, and cancel orders, including cancel-all and the cancel-all-after dead man's switch
-- **Trade & Position Insights** - Query trade history, specific trades, open positions, and fee/volume tiers
-- **Account Balances** - Retrieve balances, extended balances, and trade balance (margin) information
-- **Ledger Queries** - List and query ledger entries for accounting, auditing, and reconciliation
-- **Funding Management** - Manage deposit methods and addresses, check deposit and withdrawal status, withdraw funds, and make wallet transfers
-- **Earn Strategies** - List strategies, allocate and deallocate funds, and monitor allocation status
-- **Data Exports** - Request, check, download, and delete trade and ledger export reports
-- **Secure Authentication** - API key and private key signing handled automatically, with optional two-factor (OTP) support
+- **Market Data** - Access server time, system status, assets, tradable pairs, tickers, OHLC candles, order books, recent trades, and spreads
+- **Order Management** - Place, edit, and cancel orders individually or in batches, and query open and closed orders
+- **Trade History** - Retrieve trade history, query specific trades, view open positions, and check fee volume
+- **Account Balances** - Fetch account balances, extended balances (including held amounts), and trade balance
+- **Ledger & Reports** - Query ledger entries and request, check, retrieve, or delete export reports
+- **Funding Operations** - Look up deposit methods, addresses, and statuses, and manage withdrawals and wallet transfers
+- **Earn Strategies** - List Earn strategies and allocations, and allocate or deallocate funds with status tracking
+- **Secure Authentication** - API key and private key signing, with optional two-factor password support
 
 ## Installation
 
@@ -60,15 +59,15 @@ n8n start
 
 ## Credentials Setup
 
-Create an API key in your Kraken account under **Security** → **API**. Grant only the permissions your workflows need (for example, Query Funds, Create & Modify Orders, or Withdraw Funds).
+Create an API key in your Kraken account under **Security** → **API**. Grant only the permissions your workflows need (for example, Query Funds, Query Open Orders & Trades, Create & Modify Orders, Withdraw Funds).
 
 | Field | Description | Required |
 |-------|-------------|----------|
-| API Key | Your Kraken API key, sent in the `API-Key` header | Yes (private endpoints) |
-| API Secret | Your base64-encoded Kraken private key, used to sign requests (HMAC-SHA512) | Yes (private endpoints) |
-| OTP | Two-factor password, only if two-factor authentication is enabled for the API key | No |
+| API Key | Your Kraken API key, sent in the `API-Key` header | Yes |
+| API Secret | Your Kraken base64-encoded private key, used to sign private requests (`API-Sign`) | Yes |
+| Two-Factor Password | Static two-factor password (`otp`), only needed if 2FA is enabled for the API key | No |
 
-> Public Market endpoints do not require authentication, but credentials must still be selected on the node. Never share your API secret, and use IP whitelisting and minimal permissions where possible.
+> **Security tip:** Never enable withdrawal permissions on a key unless your workflow requires it. Restrict the key by IP address where possible.
 
 ## Resources & Operations
 
@@ -81,9 +80,9 @@ Create an API key in your Kraken account under **Security** → **API**. Grant o
 | Get Asset Info | Get information about available assets |
 | Get Tradable Asset Pairs | Get tradable asset pairs and their details |
 | Get Ticker Information | Get ticker data for one or more pairs |
-| Get OHLC Data | Get OHLC candle data for a pair |
-| Get Order Book | Get order book depth for a pair |
-| Get Recent Trades | Get the most recent public trades for a pair |
+| Get OHLC Data | Get OHLC candle data for a pair and interval |
+| Get Order Book | Get the order book depth for a pair |
+| Get Recent Trades | Get recent public trades for a pair |
 | Get Recent Spreads | Get recent spread data for a pair |
 
 ### 2. Order
@@ -91,100 +90,88 @@ Create an API key in your Kraken account under **Security** → **API**. Grant o
 | Operation | Description |
 |-----------|-------------|
 | Add Order | Place a new order (market, limit, stop-loss, take-profit, etc.) |
-| Add Order Batch | Place multiple orders in a single request |
-| Edit Order | Modify the price or volume of an open order |
+| Add Order Batch | Place multiple orders for a single pair in one request |
+| Edit Order | Edit the price or volume of an existing open order |
 | Cancel Order | Cancel an open order by transaction ID or user reference |
-| Cancel Order Batch | Cancel multiple orders in a single request |
+| Cancel Order Batch | Cancel multiple orders in one request |
 | Cancel All Orders | Cancel all open orders |
 | Cancel All Orders After | Set a dead man's switch timer to cancel all orders after a timeout |
-| Get Open Orders | List currently open orders |
-| Get Closed Orders | List closed orders |
-| Query Orders Info | Retrieve details for specific orders |
+| Get Open Orders | Retrieve currently open orders |
+| Get Closed Orders | Retrieve closed orders |
+| Query Orders Info | Retrieve information about specific orders |
 
 ### 3. Trade
 
 | Operation | Description |
 |-----------|-------------|
-| Get Trades History | List executed trades with optional filters |
-| Query Trades Info | Retrieve details for specific trades |
-| Get Open Positions | List open margin positions |
+| Get Trades History | Retrieve the account's trade history |
+| Query Trades Info | Retrieve information about specific trades |
+| Get Open Positions | Retrieve open margin positions |
 | Get Trade Volume | Get 30-day trade volume and fee tier information |
 
 ### 4. Account
 
 | Operation | Description |
 |-----------|-------------|
-| Get Account Balance | Get balances for all assets |
-| Get Extended Balance | Get extended balances, including held amounts and credit |
-| Get Trade Balance | Get trade balance and margin information |
-| Get WebSockets Token | Generate a token for authenticated WebSocket connections |
+| Get Account Balance | Retrieve all cash balances, net of pending withdrawals |
+| Get Extended Balance | Retrieve extended balances, including credits and held amounts |
+| Get Trade Balance | Retrieve a summary of collateral balances, margin position valuations, and equity |
 
 ### 5. Ledger
 
 | Operation | Description |
 |-----------|-------------|
-| Get Ledgers | List ledger entries with optional asset, type, and time filters |
-| Query Ledgers | Retrieve specific ledger entries by ID |
+| Get Ledgers | Retrieve ledger entries with optional filters |
+| Query Ledgers | Retrieve information about specific ledger entries |
+| Request Export Report | Request an export of trades or ledgers data |
+| Get Export Report Status | Get the status of requested data exports |
+| Retrieve Export Report | Download a processed data export |
+| Delete Export Report | Cancel or delete a data export |
 
-### 6. Funding
+### 6. Deposit
 
 | Operation | Description |
 |-----------|-------------|
-| Get Deposit Methods | List available deposit methods for an asset |
-| Get Deposit Addresses | Get or generate deposit addresses |
-| Get Deposit Status | Get the status of recent deposits |
-| Get Withdrawal Methods | List available withdrawal methods for an asset |
-| Get Withdrawal Addresses | List withdrawal addresses on the account |
-| Get Withdrawal Information | Get fee and limit information for a withdrawal |
-| Withdraw Funds | Submit a withdrawal request |
-| Get Withdrawal Status | Get the status of recent withdrawals |
+| Get Deposit Methods | Retrieve available deposit methods for an asset |
+| Get Deposit Addresses | Retrieve or generate deposit addresses for a method |
+| Get Deposit Status | Retrieve information about recent deposits |
+
+### 7. Withdrawal
+
+| Operation | Description |
+|-----------|-------------|
+| Get Withdrawal Methods | Retrieve available withdrawal methods for an asset |
+| Get Withdrawal Addresses | Retrieve the withdrawal addresses on file |
+| Get Withdrawal Information | Retrieve fee and limit information for a prospective withdrawal |
+| Withdraw Funds | Submit a withdrawal request to a saved address key |
+| Get Withdrawal Status | Retrieve information about recent withdrawals |
 | Cancel Withdrawal | Cancel a pending withdrawal |
 | Wallet Transfer | Transfer funds from the Spot wallet to the Futures wallet |
 
-### 7. Earn
+### 8. Earn
 
 | Operation | Description |
 |-----------|-------------|
-| List Strategies | List available Earn strategies |
-| List Allocations | List current allocations to Earn strategies |
+| List Strategies | List the available Earn strategies |
+| List Allocations | List the account's Earn allocations |
 | Allocate Funds | Allocate funds to an Earn strategy |
 | Deallocate Funds | Deallocate funds from an Earn strategy |
-| Get Allocation Status | Check the status of a pending allocation |
-| Get Deallocation Status | Check the status of a pending deallocation |
-
-### 8. Export
-
-| Operation | Description |
-|-----------|-------------|
-| Request Export Report | Request a trades or ledgers export report |
-| Get Export Status | Get the status of requested export reports |
-| Retrieve Export | Download a processed export report |
-| Delete Export Report | Cancel or delete an export report |
+| Get Allocation Status | Get the status of the last allocation request for a strategy |
+| Get Deallocation Status | Get the status of the last deallocation request for a strategy |
 
 ## Usage Examples
 
 ### Get Ticker Information for BTC/USD
 
 ```javascript
-// Node configuration
 {
   "resource": "market",
   "operation": "getTickerInformation",
   "pair": "XBTUSD"
 }
-
-// Example output
-{
-  "XXBTZUSD": {
-    "a": ["64250.10000", "1", "1.000"],
-    "b": ["64250.00000", "2", "2.000"],
-    "c": ["64250.10000", "0.00200000"],
-    "v": ["1520.43210000", "5120.98760000"]
-  }
-}
 ```
 
-### Place a Limit Order
+### Place a Limit Buy Order
 
 ```javascript
 {
@@ -192,41 +179,47 @@ Create an API key in your Kraken account under **Security** → **API**. Grant o
   "operation": "addOrder",
   "pair": "XBTUSD",
   "type": "buy",
-  "orderType": "limit",
-  "volume": "0.05",
+  "ordertype": "limit",
+  "volume": "0.01",
   "price": "60000.0",
   "additionalFields": {
-    "timeInForce": "GTC",
-    "userref": 1001,
-    "validate": false
+    "validate": true,
+    "userref": 1001
   }
 }
 ```
 
-### Set a Dead Man's Switch
+Setting `validate` to `true` validates the order without submitting it, which is useful for testing.
+
+### Retrieve Account Balance
 
 ```javascript
 {
-  "resource": "order",
-  "operation": "cancelAllOrdersAfter",
-  "timeout": 60
+  "resource": "account",
+  "operation": "getAccountBalance"
 }
-// Re-run on a schedule (e.g., every 30 seconds) to keep orders alive.
-// Set timeout to 0 to disable the timer.
+
+// Example output
+{
+  "ZUSD": "2500.0000",
+  "XXBT": "0.1250000000",
+  "XETH": "3.2000000000"
+}
 ```
 
 ### Request a Ledger Export Report
 
 ```javascript
 {
-  "resource": "export",
+  "resource": "ledger",
   "operation": "requestExportReport",
   "report": "ledgers",
   "description": "Monthly ledger export",
   "format": "CSV",
-  "fields": "all",
-  "starttm": 1706745600,
-  "endtm": 1709251199
+  "additionalFields": {
+    "starttm": 1704067200,
+    "endtm": 1706745600
+  }
 }
 ```
 
@@ -234,13 +227,12 @@ Create an API key in your Kraken account under **Security** → **API**. Grant o
 
 | Error | Description | Solution |
 |-------|-------------|----------|
-| EAPI:Invalid key | The API key is invalid or malformed | Verify the API key in your credentials and make sure it has not been deleted |
-| EAPI:Invalid signature | The request signature could not be validated | Check that the API secret is correct and copied in full without extra whitespace |
-| EAPI:Invalid nonce | The nonce was not higher than the previous request | Avoid sending parallel requests with the same key; use a dedicated API key per workflow |
-| EAPI:Rate limit exceeded | Too many API calls in a short period | Add delays or reduce the request frequency; check your account's verification tier limits |
-| EGeneral:Permission denied | The API key lacks the required permission | Enable the needed permission for the key in Kraken's API settings |
-| EOrder:Insufficient funds | The account has insufficient balance for the order | Check the balance and reduce the order volume |
-| EService:Unavailable | Kraken is temporarily unavailable or in maintenance | Check the System Status operation and retry later |
+| EAPI:Invalid key | The API key is invalid or malformed | Verify the API key in your credentials and confirm it has not been deleted |
+| EAPI:Invalid signature | The request signature could not be verified | Check that the API Secret is copied correctly in full (base64 string) |
+| EAPI:Invalid nonce | The nonce was not higher than previously used values | Avoid using the same API key in multiple concurrent workflows, or enable a nonce window on the key |
+| EGeneral:Permission denied | The API key lacks the required permission | Update the key permissions in Kraken's Security → API settings |
+| EOrder:Insufficient funds | Not enough available balance to place the order | Check available balance with Get Extended Balance and reduce the volume |
+| EAPI:Rate limit exceeded | Too many requests in a short period | Add delays between requests or use Wait/batch operations in your workflow |
 
 ## Development
 
