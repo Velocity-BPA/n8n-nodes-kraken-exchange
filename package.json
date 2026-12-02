@@ -1,32 +1,47 @@
 {
   "name": "@velocity-bpa/n8n-nodes-kraken-exchange",
-  "version": "1.0.0",
-  "description": "n8n node for Kraken Exchange cryptocurrency trading platform",
+  "version": "1.1.0",
+  "description": "n8n community node for the Kraken Exchange Spot REST API: public market data, order lifecycle, trades, account balances, ledgers, funding, Earn, and report exports with HMAC-SHA512 request signing.",
   "license": "SEE LICENSE IN LICENSE.md",
-  "homepage": "https://n8n.io",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "kraken",
+    "kraken-exchange",
+    "crypto",
+    "cryptocurrency",
+    "trading",
+    "exchange",
+    "velocity-bpa"
+  ],
+  "homepage": "https://github.com/Velocity-BPA/n8n-nodes-kraken-exchange",
   "author": {
     "name": "Velocity BPA",
-    "email": "support@velocitybpa.com"
+    "url": "https://velobpa.com"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/velocity-bpa/n8n-nodes-kraken-exchange.git"
+    "url": "https://github.com/Velocity-BPA/n8n-nodes-kraken-exchange.git"
   },
+  "bugs": {
+    "url": "https://github.com/Velocity-BPA/n8n-nodes-kraken-exchange/issues"
+  },
+  "main": "index.js",
   "engines": {
     "node": ">=18.0.0"
   },
-  "packageManager": "pnpm@9.1.4",
-  "main": "index.js",
   "scripts": {
     "build": "tsc && gulp build:icons",
     "dev": "tsc --watch",
     "format": "prettier nodes credentials --write",
     "lint": "eslint nodes credentials package.json",
     "lintfix": "eslint nodes credentials package.json --fix",
+    "test": "jest",
+    "test:coverage": "jest --coverage",
     "prepublishOnly": "npm run build"
   },
   "files": [
-    "dist/**/*"
+    "dist"
   ],
   "n8n": {
     "n8nNodesApiVersion": 1,
@@ -37,21 +52,22 @@
       "dist/nodes/KrakenExchange/KrakenExchange.node.js"
     ]
   },
+  "dependencies": {},
   "devDependencies": {
-    "@types/crypto-js": "^4.2.2",
-    "@typescript-eslint/eslint-plugin": "^7.15.0",
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.10.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.15.0",
-    "eslint": "^8.57.0",
+    "eslint": "^8.56.0",
+    "eslint-plugin-n8n-nodes-base": "^1.16.1",
     "gulp": "^4.0.2",
+    "jest": "^29.7.0",
     "n8n-workflow": "1.57.0",
     "prettier": "^3.3.2",
-    "typescript": "~5.2.2"
+    "ts-jest": "^29.1.2",
+    "typescript": "^5.5.3"
   },
   "peerDependencies": {
     "n8n-workflow": "*"
-  },
-  "dependencies": {
-    "axios": "^1.7.2",
-    "crypto-js": "^4.2.0"
   }
 }
