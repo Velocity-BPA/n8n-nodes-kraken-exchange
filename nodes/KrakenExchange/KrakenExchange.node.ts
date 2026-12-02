@@ -21,7 +21,6 @@ import {
 } from 'n8n-workflow';
 
 import * as crypto from 'crypto';
-import { createHash, createHmac } from 'crypto';
 
 export class KrakenExchange implements INodeType {
   description: INodeTypeDescription = {
@@ -35,8 +34,8 @@ export class KrakenExchange implements INodeType {
     defaults: {
       name: 'Kraken Exchange',
     },
-    inputs: ['main'],
-    outputs: ['main'],
+    inputs: ['main'] as any,
+    outputs: ['main'] as any,
     credentials: [
       {
         name: 'krakenexchangeApi',
@@ -71,16 +70,16 @@ export class KrakenExchange implements INodeType {
             value: 'ledger',
           },
           {
-            name: 'Funding',
-            value: 'funding',
+            name: 'Deposit',
+            value: 'deposit',
+          },
+          {
+            name: 'Withdrawal',
+            value: 'withdrawal',
           },
           {
             name: 'Earn',
             value: 'earn',
-          },
-          {
-            name: 'Export',
-            value: 'export',
           }
         ],
         default: 'market',
@@ -95,55 +94,55 @@ export class KrakenExchange implements INodeType {
     {
       name: 'Get Asset Pairs',
       value: 'getAssetPairs',
-      description: 'Get tradable asset pairs with fees, lot sizes, and minimum order sizes',
+      description: 'Get tradable asset pairs (fees, minimum order size, tick size, leverage)',
       action: 'Get asset pairs',
     },
     {
       name: 'Get Assets',
       value: 'getAssets',
-      description: 'Get info about assets (decimals, display name, status)',
+      description: 'Get information about assets (altname, decimals, display decimals, status)',
       action: 'Get assets',
     },
     {
       name: 'Get OHLC',
-      value: 'getOhlc',
-      description: 'Get OHLC candle data (up to 720 entries)',
+      value: 'getOHLC',
+      description: 'Get OHLC candle data (up to 720 data points)',
       action: 'Get OHLC candles',
     },
     {
       name: 'Get Order Book',
       value: 'getOrderBook',
-      description: 'Get order book bids and asks for a pair',
+      description: 'Get the order book bids and asks for a pair',
       action: 'Get order book',
     },
     {
       name: 'Get Recent Spreads',
       value: 'getRecentSpreads',
-      description: 'Get recent bid/ask spread data',
+      description: 'Get recent bid/ask spreads for a pair',
       action: 'Get recent spreads',
     },
     {
       name: 'Get Recent Trades',
       value: 'getRecentTrades',
-      description: 'Get recent public trades (up to 1000)',
+      description: 'Get recent public trades for a pair (up to 1000)',
       action: 'Get recent trades',
     },
     {
       name: 'Get Server Time',
       value: 'getServerTime',
-      description: 'Get the current Kraken server time (useful for nonce/clock checks)',
+      description: 'Get the current server time (Unix and RFC1123)',
       action: 'Get server time',
     },
     {
       name: 'Get System Status',
       value: 'getSystemStatus',
-      description: 'Get exchange status (online, maintenance, cancel_only, post_only)',
+      description: 'Get the current exchange status (online, maintenance, cancel_only, post_only)',
       action: 'Get system status',
     },
     {
       name: 'Get Ticker',
       value: 'getTicker',
-      description: 'Get ticker info (ask, bid, last, volume, VWAP, high/low, open) for one or more pairs',
+      description: 'Get ticker information (ask, bid, last trade, volume, VWAP, high/low, open)',
       action: 'Get ticker',
     },
   ],
@@ -156,78 +155,18 @@ export class KrakenExchange implements INodeType {
   noDataExpression: true,
   displayOptions: { show: { resource: ['order'] } },
   options: [
-    {
-      name: 'Amend',
-      value: 'update',
-      description: 'Amend an open order in place, keeping queue priority where possible',
-      action: 'Amend an order',
-    },
-    {
-      name: 'Cancel',
-      value: 'delete',
-      description: 'Cancel an open order by transaction ID, user reference, or client order ID',
-      action: 'Cancel an order',
-    },
-    {
-      name: 'Cancel All',
-      value: 'deleteAll',
-      description: 'Cancel all open orders',
-      action: 'Cancel all orders',
-    },
-    {
-      name: 'Cancel All After (Dead-Man\'s Switch)',
-      value: 'cancelAllAfter',
-      description: 'Cancel all open orders after a timeout. Set the timeout to 0 to disable the timer.',
-      action: 'Set dead man s switch',
-    },
-    {
-      name: 'Cancel Many',
-      value: 'deleteBatch',
-      description: 'Cancel up to 50 orders in one request',
-      action: 'Cancel many orders',
-    },
-    {
-      name: 'Create',
-      value: 'create',
-      description: 'Place a new order',
-      action: 'Create an order',
-    },
-    {
-      name: 'Create Many',
-      value: 'createBatch',
-      description: 'Place 2–15 orders for a single pair in one request',
-      action: 'Create many orders',
-    },
-    {
-      name: 'Edit (Cancel & Replace)',
-      value: 'edit',
-      description: 'Edit an open order by cancelling it and creating a replacement with a new transaction ID (legacy)',
-      action: 'Edit an order',
-    },
-    {
-      name: 'Get',
-      value: 'get',
-      description: 'Get info for one or more orders by transaction ID (up to 50)',
-      action: 'Get orders by ID',
-    },
-    {
-      name: 'Get Amend History',
-      value: 'getAmends',
-      description: 'Get the amend history of an order',
-      action: 'Get order amend history',
-    },
-    {
-      name: 'Get Closed',
-      value: 'getClosed',
-      description: 'List closed and cancelled orders',
-      action: 'Get closed orders',
-    },
-    {
-      name: 'Get Open',
-      value: 'getOpen',
-      description: 'List all currently open orders',
-      action: 'Get open orders',
-    },
+    { name: 'Amend', value: 'update', description: 'Amend an open order in place, keeping queue priority where possible', action: 'Amend an order' },
+    { name: 'Cancel', value: 'delete', description: 'Cancel an open order', action: 'Cancel an order' },
+    { name: 'Cancel After Timeout (Dead Man\'s Switch)', value: 'setDeadMansSwitch', description: 'Cancel all orders after a timeout (0 disables)', action: 'Set dead man\'s switch' },
+    { name: 'Cancel All', value: 'deleteAll', description: 'Cancel all open orders', action: 'Cancel all orders' },
+    { name: 'Cancel Batch', value: 'deleteBatch', description: 'Cancel up to 50 orders at once', action: 'Cancel a batch of orders' },
+    { name: 'Create', value: 'create', description: 'Place a new order', action: 'Create an order' },
+    { name: 'Create Batch', value: 'createBatch', description: 'Place 2–15 orders on a single pair in one call', action: 'Create a batch of orders' },
+    { name: 'Edit (Legacy)', value: 'edit', description: 'Edit an open order by cancel-and-replace (returns a new transaction ID)', action: 'Edit an order' },
+    { name: 'Get', value: 'get', description: 'Get info for up to 50 specific orders', action: 'Get orders' },
+    { name: 'Get Amend History', value: 'getAmendHistory', description: 'Get the audit trail of amends for an order', action: 'Get amend history of an order' },
+    { name: 'Get Many Closed', value: 'getAllClosed', description: 'List closed orders', action: 'Get many closed orders' },
+    { name: 'Get Many Open', value: 'getAllOpen', description: 'List all open orders', action: 'Get many open orders' },
   ],
   default: 'create',
 },
@@ -241,13 +180,13 @@ export class KrakenExchange implements INodeType {
     {
       name: 'Get',
       value: 'get',
-      description: 'Get information about specific trades by transaction ID (up to 20)',
+      description: 'Get information on specific trades by transaction ID. IDs are sent in batches of up to 20 per request, and each request adds 2 to the API counter.',
       action: 'Get trades by ID',
     },
     {
       name: 'Get Many',
       value: 'getAll',
-      description: 'List the account trade history (paginated, 50 trades per page)',
+      description: 'List executed trades (fills). Results come in pages of 50, and each page adds 2 to the API counter.',
       action: 'Get many trades',
     },
     {
@@ -255,12 +194,6 @@ export class KrakenExchange implements INodeType {
       value: 'getOpenPositions',
       description: 'List open margin positions',
       action: 'Get open margin positions',
-    },
-    {
-      name: 'Get Volume',
-      value: 'getVolume',
-      description: 'Get the 30-day USD trading volume and the current maker/taker fee schedule per pair',
-      action: 'Get trade volume and fees',
     },
   ],
   default: 'getAll',
@@ -273,10 +206,22 @@ export class KrakenExchange implements INodeType {
   displayOptions: { show: { resource: ['account'] } },
   options: [
     {
+      name: 'Create Export',
+      value: 'createExport',
+      description: 'Request a trades or ledgers export report',
+      action: 'Create an export report',
+    },
+    {
       name: 'Create Subaccount',
       value: 'createSubaccount',
-      description: 'Create a trading subaccount (master accounts only)',
+      description: 'Create a trading subaccount (institutional accounts only)',
       action: 'Create a subaccount',
+    },
+    {
+      name: 'Delete Export',
+      value: 'deleteExport',
+      description: 'Cancel or delete an export report',
+      action: 'Delete an export report',
     },
     {
       name: 'Get Balance',
@@ -285,10 +230,22 @@ export class KrakenExchange implements INodeType {
       action: 'Get account balance',
     },
     {
+      name: 'Get Export',
+      value: 'getExport',
+      description: 'Download a processed export report as a binary ZIP file',
+      action: 'Get an export report',
+    },
+    {
       name: 'Get Extended Balance',
       value: 'getExtendedBalance',
-      description: 'Get extended balances including credit and held (in-order) amounts',
+      description: 'Get balances including credit and amount held in open orders',
       action: 'Get extended account balance',
+    },
+    {
+      name: 'Get Many Exports',
+      value: 'getAllExports',
+      description: 'List export reports and their status',
+      action: 'Get many export reports',
     },
     {
       name: 'Get Trade Balance',
@@ -297,16 +254,22 @@ export class KrakenExchange implements INodeType {
       action: 'Get trade balance',
     },
     {
-      name: 'Get WebSockets Token',
-      value: 'getWebSocketsToken',
-      description: 'Get a token for authenticated WebSocket API connections (valid 15 minutes)',
-      action: 'Get web sockets token',
+      name: 'Get Trade Volume',
+      value: 'getTradeVolume',
+      description: 'Get 30-day USD volume and fee tier for pairs',
+      action: 'Get trade volume',
     },
     {
-      name: 'Transfer to Subaccount',
-      value: 'transferToSubaccount',
+      name: 'Get WebSocket Token',
+      value: 'getWebSocketToken',
+      description: 'Get an authentication token for the private WebSocket API',
+      action: 'Get a web socket token',
+    },
+    {
+      name: 'Transfer Between Accounts',
+      value: 'transferBetweenAccounts',
       description: 'Transfer funds between master account and subaccounts',
-      action: 'Transfer funds between accounts',
+      action: 'Transfer between accounts',
     },
   ],
   default: 'getBalance',
@@ -321,13 +284,13 @@ export class KrakenExchange implements INodeType {
     {
       name: 'Get',
       value: 'get',
-      description: 'Get specific ledger entries by ID (up to 20)',
-      action: 'Get ledger entries by ID',
+      description: 'Get up to 20 specific ledger entries by ledger ID (API counter cost +2)',
+      action: 'Get ledger entries',
     },
     {
       name: 'Get Many',
       value: 'getAll',
-      description: 'List ledger entries (trades, deposits, withdrawals, transfers, margin, rollovers, staking)',
+      description: 'List ledger entries for trades, deposits, withdrawals, transfers, margin, rollovers, staking, fees and more (50 per page, API counter cost +2 per page)',
       action: 'Get many ledger entries',
     },
   ],
@@ -338,70 +301,80 @@ export class KrakenExchange implements INodeType {
   name: 'operation',
   type: 'options',
   noDataExpression: true,
-  displayOptions: { show: { resource: ['funding'] } },
+  displayOptions: { show: { resource: ['deposit'] } },
   options: [
     {
-      name: 'Cancel Withdrawal',
-      value: 'cancelWithdrawal',
-      description: 'Cancel a recently requested withdrawal that has not yet been processed',
-      action: 'Cancel a withdrawal',
-    },
-    {
-      name: 'Create Withdrawal',
-      value: 'createWithdrawal',
-      description: 'Request a withdrawal to a withdrawal key pre-configured in the Kraken UI',
-      action: 'Create a withdrawal',
-    },
-    {
-      name: 'Get Deposit Addresses',
-      value: 'getDepositAddresses',
-      description: 'Retrieve or generate deposit addresses for an asset and funding method',
+      name: 'Get Addresses',
+      value: 'getAddresses',
+      description: 'Get existing deposit addresses for an asset and method, or generate a new one',
       action: 'Get deposit addresses',
     },
     {
-      name: 'Get Deposit Methods',
-      value: 'getDepositMethods',
-      description: 'List the available deposit funding methods for an asset',
+      name: 'Get Many',
+      value: 'getAll',
+      description: 'List recent deposit statuses using cursor pagination',
+      action: 'Get many deposit statuses',
+    },
+    {
+      name: 'Get Methods',
+      value: 'getMethods',
+      description: 'List the deposit methods available for an asset',
       action: 'Get deposit methods',
     },
+  ],
+  default: 'getMethods',
+},
+{
+  displayName: 'Operation',
+  name: 'operation',
+  type: 'options',
+  noDataExpression: true,
+  displayOptions: { show: { resource: ['withdrawal'] } },
+  options: [
     {
-      name: 'Get Deposit Status',
-      value: 'getDepositStatus',
-      description: 'List the status of recent deposits (cursor pagination)',
-      action: 'Get deposit status',
+      name: 'Cancel',
+      value: 'delete',
+      description: 'Cancel a pending withdrawal (WithdrawCancel)',
+      action: 'Cancel a withdrawal',
     },
     {
-      name: 'Get Withdrawal Addresses',
-      value: 'getWithdrawAddresses',
-      description: 'List saved withdrawal addresses (withdrawal keys)',
+      name: 'Create',
+      value: 'create',
+      description: 'Withdraw funds to a pre-configured withdrawal key (Withdraw)',
+      action: 'Create a withdrawal',
+    },
+    {
+      name: 'Get Addresses',
+      value: 'getAddresses',
+      description: 'List saved withdrawal addresses and keys (WithdrawAddresses)',
       action: 'Get withdrawal addresses',
     },
     {
-      name: 'Get Withdrawal Info',
-      value: 'getWithdrawInfo',
-      description: 'Get fee and limit information for a prospective withdrawal',
+      name: 'Get Info',
+      value: 'getInfo',
+      description: 'Get the fee and limit information for a prospective withdrawal (WithdrawInfo)',
       action: 'Get withdrawal info',
     },
     {
-      name: 'Get Withdrawal Methods',
-      value: 'getWithdrawMethods',
-      description: 'List the available withdrawal methods',
+      name: 'Get Many',
+      value: 'getAll',
+      description: 'List recent withdrawal statuses (WithdrawStatus)',
+      action: 'Get many withdrawals',
+    },
+    {
+      name: 'Get Methods',
+      value: 'getMethods',
+      description: 'List the withdrawal methods available for an asset (WithdrawMethods)',
       action: 'Get withdrawal methods',
     },
     {
-      name: 'Get Withdrawal Status',
-      value: 'getWithdrawStatus',
-      description: 'List the status of recent withdrawals (cursor pagination)',
-      action: 'Get withdrawal status',
-    },
-    {
-      name: 'Wallet Transfer',
-      value: 'walletTransfer',
-      description: 'Transfer funds from the Spot wallet to the Futures wallet',
-      action: 'Transfer between wallets',
+      name: 'Transfer to Futures',
+      value: 'transferToFutures',
+      description: 'Transfer funds from the Spot wallet to the Futures wallet (WalletTransfer)',
+      action: 'Transfer to futures wallet',
     },
   ],
-  default: 'getDepositMethods',
+  default: 'getMethods',
 },
 {
   displayName: 'Operation',
@@ -413,75 +386,41 @@ export class KrakenExchange implements INodeType {
     {
       name: 'Allocate',
       value: 'create',
-      description: 'Allocate funds to an earn strategy. This runs asynchronously, so use Get Allocate Status to check progress.',
-      action: 'Allocate funds to an earn strategy',
+      description: 'Allocate funds to an earn strategy (processed asynchronously)',
+      action: 'Allocate funds to a strategy',
     },
     {
       name: 'Deallocate',
       value: 'delete',
-      description: 'Deallocate funds from an earn strategy. This runs asynchronously, so use Get Deallocate Status to check progress.',
-      action: 'Deallocate funds from an earn strategy',
+      description: 'Deallocate funds from an earn strategy (processed asynchronously)',
+      action: 'Deallocate funds from a strategy',
     },
     {
-      name: 'Get Allocate Status',
+      name: 'Get Allocation Status',
       value: 'getAllocateStatus',
-      description: 'Check whether the last allocation request for a strategy is still pending',
+      description: 'Get the status of the last allocation request for a strategy',
       action: 'Get allocation status',
     },
     {
-      name: 'Get Allocations',
-      value: 'getAllocations',
-      description: 'List current earn allocations with rewards and converted values',
-      action: 'Get earn allocations',
-    },
-    {
-      name: 'Get Deallocate Status',
+      name: 'Get Deallocation Status',
       value: 'getDeallocateStatus',
-      description: 'Check whether the last deallocation request for a strategy is still pending',
+      description: 'Get the status of the last deallocation request for a strategy',
       action: 'Get deallocation status',
     },
     {
+      name: 'Get Many Allocations',
+      value: 'getAllAllocations',
+      description: 'List current earn allocations and rewards',
+      action: 'Get many allocations',
+    },
+    {
       name: 'Get Many Strategies',
-      value: 'getAll',
+      value: 'getAllStrategies',
       description: 'List available earn strategies',
-      action: 'Get many earn strategies',
+      action: 'Get many strategies',
     },
   ],
-  default: 'getAll',
-},
-{
-  displayName: 'Operation',
-  name: 'operation',
-  type: 'options',
-  noDataExpression: true,
-  displayOptions: { show: { resource: ['export'] } },
-  options: [
-    {
-      name: 'Create',
-      value: 'create',
-      description: 'Request a new trades or ledgers export report. Exports are generated asynchronously: poll "Get Many" until the status is "Processed", then use "Get" to download.',
-      action: 'Create an export report',
-    },
-    {
-      name: 'Delete',
-      value: 'delete',
-      description: 'Cancel a queued export or delete a processed export report',
-      action: 'Delete an export report',
-    },
-    {
-      name: 'Get',
-      value: 'get',
-      description: 'Download a completed export report as a binary ZIP file',
-      action: 'Download an export report',
-    },
-    {
-      name: 'Get Many',
-      value: 'getAll',
-      description: 'List export reports and their statuses',
-      action: 'Get many export reports',
-    },
-  ],
-  default: 'create',
+  default: 'getAllStrategies',
 },
 {
   displayName: 'Additional Fields',
@@ -492,22 +431,22 @@ export class KrakenExchange implements INodeType {
   displayOptions: { show: { resource: ['market'], operation: ['getAssets'] } },
   options: [
     {
-      displayName: 'Assets',
+      displayName: 'Asset',
       name: 'asset',
       type: 'string',
       default: '',
       placeholder: 'XBT,ETH',
-      description: 'Comma-separated list of assets to get info on. Leave empty to return all assets. Kraken uses legacy codes (e.g. XBT instead of BTC).',
+      description: 'Comma-delimited list of assets to get info on. Leave empty to return all assets.',
     },
     {
       displayName: 'Asset Class',
       name: 'aclass',
       type: 'options',
-      default: 'currency',
       options: [
         { name: 'Currency', value: 'currency' },
         { name: 'Tokenized Asset', value: 'tokenized_asset' },
       ],
+      default: 'currency',
       description: 'Asset class to filter by',
     },
   ],
@@ -521,44 +460,69 @@ export class KrakenExchange implements INodeType {
   displayOptions: { show: { resource: ['market'], operation: ['getAssetPairs'] } },
   options: [
     {
-      displayName: 'Pairs',
-      name: 'pair',
-      type: 'string',
-      default: '',
-      placeholder: 'XBTUSD,ETHUSD',
-      description: 'Comma-separated list of asset pairs (altname such as XBTUSD or legacy name such as XXBTZUSD). Leave empty to return all pairs.',
-    },
-    {
-      displayName: 'Info',
-      name: 'info',
-      type: 'options',
-      default: 'info',
-      options: [
-        { name: 'All Info', value: 'info' },
-        { name: 'Leverage', value: 'leverage' },
-        { name: 'Fees', value: 'fees' },
-        { name: 'Margin', value: 'margin' },
-      ],
-      description: 'Level of detail to retrieve for each pair',
-    },
-    {
       displayName: 'Country Code',
       name: 'country_code',
       type: 'string',
       default: '',
       placeholder: 'US:TX',
-      description: 'Filter for pairs available in the given country/region (ISO 3166-1 alpha-2, optionally with region, e.g. GB or US:TX)',
+      description: 'Filter for response to only include pairs available in the provided country/region (ISO 3166-1 alpha-2, optionally with subdivision, e.g. "GB" or "US:TX")',
+    },
+    {
+      displayName: 'Info',
+      name: 'info',
+      type: 'options',
+      options: [
+        { name: 'All Info', value: 'info' },
+        { name: 'Fees', value: 'fees' },
+        { name: 'Leverage', value: 'leverage' },
+        { name: 'Margin', value: 'margin' },
+      ],
+      default: 'info',
+      description: 'Info to retrieve for each pair',
+    },
+    {
+      displayName: 'Pair',
+      name: 'pair',
+      type: 'string',
+      default: '',
+      placeholder: 'XBTUSD,ETHUSD',
+      description: 'Comma-delimited list of asset pairs to get data for. Leave empty to return all pairs.',
     },
   ],
 },
 {
-  displayName: 'Pairs',
-  name: 'pairs',
-  type: 'string',
-  default: '',
-  placeholder: 'XBTUSD,ETHUSD',
+  displayName: 'Simplify',
+  name: 'simplify',
+  type: 'boolean',
+  default: true,
   displayOptions: { show: { resource: ['market'], operation: ['getTicker'] } },
-  description: 'Comma-separated list of asset pairs (altname such as XBTUSD or legacy name such as XXBTZUSD). Leave empty to return tickers for all tradable pairs.',
+  description: 'Whether to return human-readable field names (askPrice, bidPrice, lastTradePrice, ...) instead of the raw Kraken array format',
+},
+{
+  displayName: 'Additional Fields',
+  name: 'additionalFields',
+  type: 'collection',
+  placeholder: 'Add Field',
+  default: {},
+  displayOptions: { show: { resource: ['market'], operation: ['getTicker'] } },
+  options: [
+    {
+      displayName: 'Asset Class',
+      name: 'asset_class',
+      type: 'options',
+      options: [{ name: 'Tokenized Asset', value: 'tokenized_asset' }],
+      default: 'tokenized_asset',
+      description: 'Required only when querying tokenized asset (xStocks) pairs',
+    },
+    {
+      displayName: 'Pair',
+      name: 'pair',
+      type: 'string',
+      default: '',
+      placeholder: 'XBTUSD,ETHUSD',
+      description: 'Comma-delimited list of asset pairs. Leave empty to return tickers for all tradable pairs.',
+    },
+  ],
 },
 {
   displayName: 'Pair',
@@ -570,38 +534,51 @@ export class KrakenExchange implements INodeType {
   displayOptions: {
     show: {
       resource: ['market'],
-      operation: ['getOhlc', 'getOrderBook', 'getRecentTrades', 'getRecentSpreads'],
+      operation: ['getOHLC', 'getOrderBook', 'getRecentTrades', 'getRecentSpreads'],
     },
   },
-  description: 'Asset pair to query. Use the Kraken altname (e.g. XBTUSD) or legacy name (e.g. XXBTZUSD). Kraken uses XBT instead of BTC.',
+  description: 'Asset pair to get data for (e.g. XBTUSD or XXBTZUSD)',
 },
 {
   displayName: 'Interval',
   name: 'interval',
   type: 'options',
-  default: 1,
-  displayOptions: { show: { resource: ['market'], operation: ['getOhlc'] } },
   options: [
-    { name: '1 Minute', value: 1 },
-    { name: '5 Minutes', value: 5 },
-    { name: '15 Minutes', value: 15 },
-    { name: '30 Minutes', value: 30 },
-    { name: '1 Hour', value: 60 },
-    { name: '4 Hours', value: 240 },
-    { name: '1 Day', value: 1440 },
-    { name: '1 Week', value: 10080 },
-    { name: '15 Days', value: 21600 },
+    { name: '1 Minute', value: '1' },
+    { name: '5 Minutes', value: '5' },
+    { name: '15 Minutes', value: '15' },
+    { name: '30 Minutes', value: '30' },
+    { name: '1 Hour', value: '60' },
+    { name: '4 Hours', value: '240' },
+    { name: '1 Day', value: '1440' },
+    { name: '1 Week', value: '10080' },
+    { name: '15 Days', value: '21600' },
   ],
-  description: 'Candle time frame interval',
+  default: '60',
+  displayOptions: { show: { resource: ['market'], operation: ['getOHLC'] } },
+  description: 'Time frame interval of each candle',
 },
 {
   displayName: 'Count',
   name: 'count',
   type: 'number',
-  default: 100,
   typeOptions: { minValue: 1, maxValue: 500 },
+  default: 100,
   displayOptions: { show: { resource: ['market'], operation: ['getOrderBook'] } },
   description: 'Maximum number of asks and bids to return (1-500)',
+},
+{
+  displayName: 'Split Into Items',
+  name: 'splitIntoItems',
+  type: 'boolean',
+  default: true,
+  displayOptions: {
+    show: {
+      resource: ['market'],
+      operation: ['getOHLC', 'getRecentTrades', 'getRecentSpreads'],
+    },
+  },
+  description: 'Whether to output one item per entry (candle, trade or spread) instead of one item containing all entries',
 },
 {
   displayName: 'Additional Fields',
@@ -609,15 +586,41 @@ export class KrakenExchange implements INodeType {
   type: 'collection',
   placeholder: 'Add Field',
   default: {},
-  displayOptions: { show: { resource: ['market'], operation: ['getOhlc'] } },
+  displayOptions: { show: { resource: ['market'], operation: ['getOHLC'] } },
   options: [
+    {
+      displayName: 'Asset Class',
+      name: 'asset_class',
+      type: 'options',
+      options: [{ name: 'Tokenized Asset', value: 'tokenized_asset' }],
+      default: 'tokenized_asset',
+      description: 'Required only when querying tokenized asset (xStocks) pairs',
+    },
     {
       displayName: 'Since',
       name: 'since',
       type: 'string',
       default: '',
       placeholder: '1700000000',
-      description: 'Return candles since the given Unix timestamp (seconds). Only the most recent 720 candles are available regardless of this value.',
+      description: 'Return OHLC entries since the given Unix timestamp. Note: only the last 720 entries are available regardless of this value.',
+    },
+  ],
+},
+{
+  displayName: 'Additional Fields',
+  name: 'additionalFields',
+  type: 'collection',
+  placeholder: 'Add Field',
+  default: {},
+  displayOptions: { show: { resource: ['market'], operation: ['getOrderBook'] } },
+  options: [
+    {
+      displayName: 'Asset Class',
+      name: 'asset_class',
+      type: 'options',
+      options: [{ name: 'Tokenized Asset', value: 'tokenized_asset' }],
+      default: 'tokenized_asset',
+      description: 'Required only when querying tokenized asset (xStocks) pairs',
     },
   ],
 },
@@ -630,20 +633,28 @@ export class KrakenExchange implements INodeType {
   displayOptions: { show: { resource: ['market'], operation: ['getRecentTrades'] } },
   options: [
     {
-      displayName: 'Since',
-      name: 'since',
-      type: 'string',
-      default: '',
-      placeholder: '1700000000',
-      description: 'Return trades since the given Unix timestamp. Use the "last" value from a previous response to page forward.',
+      displayName: 'Asset Class',
+      name: 'asset_class',
+      type: 'options',
+      options: [{ name: 'Tokenized Asset', value: 'tokenized_asset' }],
+      default: 'tokenized_asset',
+      description: 'Required only when querying tokenized asset (xStocks) pairs',
     },
     {
       displayName: 'Count',
       name: 'count',
       type: 'number',
-      default: 1000,
       typeOptions: { minValue: 1, maxValue: 1000 },
-      description: 'Maximum number of trades to return (1-1000)',
+      default: 1000,
+      description: 'Number of trades to return (1-1000)',
+    },
+    {
+      displayName: 'Since',
+      name: 'since',
+      type: 'string',
+      default: '',
+      placeholder: '1616663618',
+      description: 'Return trades since the given timestamp (Unix seconds or the "last" value returned by a previous call)',
     },
   ],
 },
@@ -656,27 +667,22 @@ export class KrakenExchange implements INodeType {
   displayOptions: { show: { resource: ['market'], operation: ['getRecentSpreads'] } },
   options: [
     {
+      displayName: 'Asset Class',
+      name: 'asset_class',
+      type: 'options',
+      options: [{ name: 'Tokenized Asset', value: 'tokenized_asset' }],
+      default: 'tokenized_asset',
+      description: 'Required only when querying tokenized asset (xStocks) pairs',
+    },
+    {
       displayName: 'Since',
       name: 'since',
       type: 'string',
       default: '',
-      placeholder: '1700000000',
-      description: 'Return spread data since the given Unix timestamp. Use the "last" value from a previous response to page forward.',
+      placeholder: '1678219570',
+      description: 'Return spread data since the given Unix timestamp (or the "last" value returned by a previous call)',
     },
   ],
-},
-{
-  displayName: 'Simplify',
-  name: 'simplify',
-  type: 'boolean',
-  default: true,
-  displayOptions: {
-    show: {
-      resource: ['market'],
-      operation: ['getTicker', 'getOhlc', 'getOrderBook', 'getRecentTrades', 'getRecentSpreads'],
-    },
-  },
-  description: 'Whether to convert Kraken\'s positional arrays into named fields and return one item per pair/candle/trade/spread entry instead of the raw response',
 },
 {
   displayName: 'Pair',
@@ -685,12 +691,12 @@ export class KrakenExchange implements INodeType {
   required: true,
   default: '',
   placeholder: 'XBTUSD',
-  description: 'Asset pair ID or altname (e.g. XBTUSD or XXBTZUSD). Kraken uses legacy asset codes such as XBT for Bitcoin.',
+  description: 'Asset pair ID or altname (e.g. XBTUSD or XXBTZUSD)',
   displayOptions: { show: { resource: ['order'], operation: ['create', 'createBatch', 'edit'] } },
 },
 {
   displayName: 'Side',
-  name: 'side',
+  name: 'type',
   type: 'options',
   required: true,
   options: [
@@ -698,12 +704,12 @@ export class KrakenExchange implements INodeType {
     { name: 'Sell', value: 'sell' },
   ],
   default: 'buy',
-  description: 'Whether to buy or sell',
+  description: 'Order direction',
   displayOptions: { show: { resource: ['order'], operation: ['create'] } },
 },
 {
   displayName: 'Order Type',
-  name: 'orderType',
+  name: 'ordertype',
   type: 'options',
   required: true,
   options: [
@@ -719,7 +725,7 @@ export class KrakenExchange implements INodeType {
     { name: 'Trailing Stop Limit', value: 'trailing-stop-limit' },
   ],
   default: 'limit',
-  description: 'The execution model of the order',
+  description: 'Execution model of the order',
   displayOptions: { show: { resource: ['order'], operation: ['create'] } },
 },
 {
@@ -729,7 +735,7 @@ export class KrakenExchange implements INodeType {
   required: true,
   default: '',
   placeholder: '0.01',
-  description: 'Order quantity in terms of the base asset. Use 0 for settle-position orders to close the whole position.',
+  description: 'Order quantity in terms of the base asset (string to preserve precision)',
   displayOptions: { show: { resource: ['order'], operation: ['create'] } },
 },
 {
@@ -738,138 +744,101 @@ export class KrakenExchange implements INodeType {
   type: 'string',
   required: true,
   default: '',
-  placeholder: '45000.0',
-  description: 'Limit price for limit/iceberg orders, trigger price for stop/take-profit orders. Trailing stops accept a relative offset such as +50 or +2%.',
+  description: 'Limit price for limit/iceberg orders, trigger price for stop/take-profit/trailing orders. Supports relative prefixes (+, -, #) and % suffix.',
   displayOptions: {
     show: {
       resource: ['order'],
       operation: ['create'],
-      orderType: ['limit', 'iceberg', 'stop-loss', 'take-profit', 'stop-loss-limit', 'take-profit-limit', 'trailing-stop', 'trailing-stop-limit'],
+      ordertype: ['limit', 'iceberg', 'stop-loss', 'take-profit', 'stop-loss-limit', 'take-profit-limit', 'trailing-stop', 'trailing-stop-limit'],
     },
   },
 },
 {
-  displayName: 'Secondary Price',
+  displayName: 'Secondary Price (Price2)',
   name: 'price2',
   type: 'string',
   required: true,
   default: '',
-  placeholder: '44900.0',
-  description: 'Limit price for stop-loss-limit, take-profit-limit and trailing-stop-limit orders (price2)',
+  description: 'Limit price for stop-loss-limit, take-profit-limit and trailing-stop-limit orders',
   displayOptions: {
     show: {
       resource: ['order'],
       operation: ['create'],
-      orderType: ['stop-loss-limit', 'take-profit-limit', 'trailing-stop-limit'],
+      ordertype: ['stop-loss-limit', 'take-profit-limit', 'trailing-stop-limit'],
     },
   },
 },
 {
+  displayName: 'Display Volume',
+  name: 'displayvol',
+  type: 'string',
+  required: true,
+  default: '',
+  description: 'Visible quantity for iceberg orders',
+  displayOptions: { show: { resource: ['order'], operation: ['create'], ordertype: ['iceberg'] } },
+},
+{
   displayName: 'Validate Only (Dry Run)',
-  name: 'validateOnly',
+  name: 'validate',
   type: 'boolean',
   default: false,
-  description: 'Whether to only validate the inputs without submitting the order to the exchange',
+  description: 'Whether to only validate the inputs without submitting the order',
   displayOptions: { show: { resource: ['order'], operation: ['create', 'createBatch', 'edit'] } },
 },
 {
   displayName: 'Additional Fields',
-  name: 'createFields',
+  name: 'additionalFields',
   type: 'collection',
   placeholder: 'Add Field',
   default: {},
   displayOptions: { show: { resource: ['order'], operation: ['create'] } },
   options: [
     {
-      displayName: 'Client Order ID',
-      name: 'cl_ord_id',
-      type: 'string',
-      default: '',
-      description: 'Client-assigned order ID (UUID or up to 18 ASCII characters). Mutually exclusive with User Reference.',
+      displayName: 'Asset Class',
+      name: 'asset_class',
+      type: 'options',
+      options: [{ name: 'Tokenized Asset', value: 'tokenized_asset' }],
+      default: 'tokenized_asset',
+      description: 'Required only for non-crypto pairs such as xstocks',
     },
-    {
-      displayName: 'Close Order Price',
-      name: 'closePrice',
-      type: 'string',
-      default: '',
-      description: 'Price of the conditional close order (close[price])',
-    },
-    {
-      displayName: 'Close Order Secondary Price',
-      name: 'closePrice2',
-      type: 'string',
-      default: '',
-      description: 'Secondary price of the conditional close order (close[price2])',
-    },
+    { displayName: 'Client Order ID', name: 'cl_ord_id', type: 'string', default: '', description: 'Alphanumeric client order ID (alternative to userref)' },
     {
       displayName: 'Close Order Type',
-      name: 'closeOrderType',
+      name: 'closeOrdertype',
       type: 'options',
       options: [
-        { name: 'Iceberg', value: 'iceberg' },
         { name: 'Limit', value: 'limit' },
+        { name: 'Iceberg', value: 'iceberg' },
         { name: 'Stop Loss', value: 'stop-loss' },
-        { name: 'Stop Loss Limit', value: 'stop-loss-limit' },
         { name: 'Take Profit', value: 'take-profit' },
+        { name: 'Stop Loss Limit', value: 'stop-loss-limit' },
         { name: 'Take Profit Limit', value: 'take-profit-limit' },
         { name: 'Trailing Stop', value: 'trailing-stop' },
         { name: 'Trailing Stop Limit', value: 'trailing-stop-limit' },
       ],
       default: 'limit',
-      description: 'Order type of the conditional close order attached to this order (close[ordertype])',
+      description: 'Conditional close order type (close[ordertype])',
     },
-    {
-      displayName: 'Deadline',
-      name: 'deadline',
-      type: 'string',
-      default: '',
-      placeholder: '2024-01-01T00:00:00.000Z',
-      description: 'RFC3339 timestamp after which the matching engine should reject the order',
-    },
-    {
-      displayName: 'Display Volume',
-      name: 'displayvol',
-      type: 'string',
-      default: '',
-      description: 'Visible quantity for iceberg orders (required for iceberg orders)',
-    },
-    {
-      displayName: 'Expire Time',
-      name: 'expiretm',
-      type: 'string',
-      default: '',
-      placeholder: '+3600',
-      description: 'Expiration time: Unix timestamp, or +<n> seconds relative to now. Required when Time in Force is GTD.',
-    },
-    {
-      displayName: 'Leverage',
-      name: 'leverage',
-      type: 'string',
-      default: '',
-      placeholder: '2:1',
-      description: 'Amount of leverage desired for margin orders',
-    },
+    { displayName: 'Close Price', name: 'closePrice', type: 'string', default: '', description: 'Conditional close order price (close[price])' },
+    { displayName: 'Close Price2', name: 'closePrice2', type: 'string', default: '', description: 'Conditional close order secondary price (close[price2])' },
+    { displayName: 'Deadline', name: 'deadline', type: 'string', default: '', placeholder: '2024-01-01T00:00:00.000Z', description: 'RFC3339 timestamp after which the matching engine should reject the order' },
+    { displayName: 'Expire Time', name: 'expiretm', type: 'string', default: '', description: 'Expiration time: 0 (none), +<n> (seconds from now) or unix timestamp' },
+    { displayName: 'Leverage', name: 'leverage', type: 'string', default: '', placeholder: '2:1', description: 'Amount of leverage desired (margin orders)' },
     {
       displayName: 'Order Flags',
       name: 'oflags',
       type: 'multiOptions',
       options: [
-        { name: 'Disable Market Price Protection (Nompp)', value: 'nompp' },
-        { name: 'Fee in Base Currency (Fcib)', value: 'fcib' },
-        { name: 'Fee in Quote Currency (Fciq)', value: 'fciq' },
-        { name: 'Post Only (Post)', value: 'post' },
-        { name: 'Volume in Quote Currency (Viqc)', value: 'viqc' },
+        { name: 'Fee in Base Currency', value: 'fcib' },
+        { name: 'Fee in Quote Currency', value: 'fciq' },
+        { name: 'No Market Price Protection', value: 'nompp' },
+        { name: 'Post Only', value: 'post' },
+        { name: 'Volume in Quote Currency', value: 'viqc' },
       ],
       default: [],
-      description: 'Order flags',
     },
-    {
-      displayName: 'Reduce Only',
-      name: 'reduce_only',
-      type: 'boolean',
-      default: false,
-      description: 'Whether the order may only reduce an existing margin position',
-    },
+    { displayName: 'Reduce Only', name: 'reduce_only', type: 'boolean', default: false, description: 'Whether the order may only reduce an existing margin position' },
+    { displayName: 'Start Time', name: 'starttm', type: 'string', default: '', description: 'Scheduled start time: 0 (now), +<n> (seconds from now) or unix timestamp' },
     {
       displayName: 'Self Trade Prevention',
       name: 'stptype',
@@ -880,15 +849,6 @@ export class KrakenExchange implements INodeType {
         { name: 'Cancel Oldest', value: 'cancel-oldest' },
       ],
       default: 'cancel-newest',
-      description: 'Self trade prevention behavior',
-    },
-    {
-      displayName: 'Start Time',
-      name: 'starttm',
-      type: 'string',
-      default: '',
-      placeholder: '+60',
-      description: 'Scheduled start time: 0 (now), Unix timestamp, or +<n> seconds relative to now',
     },
     {
       displayName: 'Time in Force',
@@ -900,94 +860,106 @@ export class KrakenExchange implements INodeType {
         { name: 'Immediate or Cancel (IOC)', value: 'IOC' },
       ],
       default: 'GTC',
-      description: 'Time-in-force of the order',
     },
     {
-      displayName: 'Trigger Price Signal',
+      displayName: 'Trigger',
       name: 'trigger',
       type: 'options',
       options: [
         { name: 'Index Price', value: 'index' },
-        { name: 'Last Traded Price', value: 'last' },
+        { name: 'Last Price', value: 'last' },
       ],
       default: 'last',
-      description: 'Price signal used to trigger stop-loss, take-profit and trailing-stop orders',
+      description: 'Price signal used to trigger stop/take-profit orders',
     },
+    { displayName: 'User Reference', name: 'userref', type: 'number', default: 0, description: 'Non-unique numeric identifier for grouping orders' },
+  ],
+},
+{
+  displayName: 'Orders',
+  name: 'orders',
+  type: 'fixedCollection',
+  typeOptions: { multipleValues: true },
+  placeholder: 'Add Order',
+  default: {},
+  description: 'Between 2 and 15 orders to place on the pair',
+  displayOptions: { show: { resource: ['order'], operation: ['createBatch'] } },
+  options: [
     {
-      displayName: 'User Reference',
-      name: 'userref',
-      type: 'number',
-      default: 0,
-      description: 'Non-unique numeric (32-bit signed) identifier of the order. Mutually exclusive with Client Order ID.',
+      displayName: 'Order',
+      name: 'order',
+      values: [
+        { displayName: 'Side', name: 'type', type: 'options', options: [{ name: 'Buy', value: 'buy' }, { name: 'Sell', value: 'sell' }], default: 'buy' },
+        {
+          displayName: 'Order Type',
+          name: 'ordertype',
+          type: 'options',
+          options: [
+            { name: 'Iceberg', value: 'iceberg' },
+            { name: 'Limit', value: 'limit' },
+            { name: 'Market', value: 'market' },
+            { name: 'Settle Position', value: 'settle-position' },
+            { name: 'Stop Loss', value: 'stop-loss' },
+            { name: 'Stop Loss Limit', value: 'stop-loss-limit' },
+            { name: 'Take Profit', value: 'take-profit' },
+            { name: 'Take Profit Limit', value: 'take-profit-limit' },
+            { name: 'Trailing Stop', value: 'trailing-stop' },
+            { name: 'Trailing Stop Limit', value: 'trailing-stop-limit' },
+          ],
+          default: 'limit',
+        },
+        { displayName: 'Volume', name: 'volume', type: 'string', default: '' },
+        { displayName: 'Price', name: 'price', type: 'string', default: '' },
+        { displayName: 'Price2', name: 'price2', type: 'string', default: '' },
+        { displayName: 'Display Volume', name: 'displayvol', type: 'string', default: '' },
+        { displayName: 'Leverage', name: 'leverage', type: 'string', default: '' },
+        { displayName: 'Reduce Only', name: 'reduce_only', type: 'boolean', default: false },
+        { displayName: 'Order Flags', name: 'oflags', type: 'string', default: '', placeholder: 'post,fciq', description: 'Comma-separated order flags' },
+        { displayName: 'Time in Force', name: 'timeinforce', type: 'options', options: [{ name: 'GTC', value: 'GTC' }, { name: 'IOC', value: 'IOC' }, { name: 'GTD', value: 'GTD' }], default: 'GTC' },
+        { displayName: 'Start Time', name: 'starttm', type: 'string', default: '' },
+        { displayName: 'Expire Time', name: 'expiretm', type: 'string', default: '' },
+        { displayName: 'Trigger', name: 'trigger', type: 'options', options: [{ name: 'Index', value: 'index' }, { name: 'Last', value: 'last' }], default: 'last' },
+        { displayName: 'Self Trade Prevention', name: 'stptype', type: 'options', options: [{ name: 'Cancel Newest', value: 'cancel-newest' }, { name: 'Cancel Oldest', value: 'cancel-oldest' }, { name: 'Cancel Both', value: 'cancel-both' }], default: 'cancel-newest' },
+        { displayName: 'User Reference', name: 'userref', type: 'number', default: 0 },
+        { displayName: 'Client Order ID', name: 'cl_ord_id', type: 'string', default: '' },
+      ],
     },
   ],
 },
 {
-  displayName: 'Orders (JSON)',
-  name: 'batchOrders',
-  type: 'json',
-  required: true,
-  default: '[\n  {"ordertype": "limit", "type": "buy", "volume": "0.001", "price": "20000"},\n  {"ordertype": "limit", "type": "sell", "volume": "0.001", "price": "90000"}\n]',
-  description: 'JSON array of 2–15 order objects using Kraken field names (ordertype, type, volume, price, price2, oflags, timeinforce, cl_ord_id, userref, etc.)',
-  displayOptions: { show: { resource: ['order'], operation: ['createBatch'] } },
-},
-{
-  displayName: 'Options',
-  name: 'batchOptions',
+  displayName: 'Additional Fields',
+  name: 'batchAdditionalFields',
   type: 'collection',
-  placeholder: 'Add Option',
+  placeholder: 'Add Field',
   default: {},
   displayOptions: { show: { resource: ['order'], operation: ['createBatch'] } },
   options: [
-    {
-      displayName: 'Deadline',
-      name: 'deadline',
-      type: 'string',
-      default: '',
-      placeholder: '2024-01-01T00:00:00.000Z',
-      description: 'RFC3339 timestamp after which the matching engine should reject the batch',
-    },
+    { displayName: 'Asset Class', name: 'asset_class', type: 'options', options: [{ name: 'Tokenized Asset', value: 'tokenized_asset' }], default: 'tokenized_asset' },
+    { displayName: 'Deadline', name: 'deadline', type: 'string', default: '', description: 'RFC3339 timestamp after which the orders should be rejected' },
   ],
 },
 {
   displayName: 'Transaction IDs',
-  name: 'txids',
+  name: 'txid',
   type: 'string',
   required: true,
   default: '',
-  placeholder: 'OBCMZD-JIEE7-77TH3F, OMMDB2-FSB6Z-7W3HPO',
-  description: 'Comma-separated list of order transaction IDs to query (up to 50)',
+  placeholder: 'OQCLML-BW3P3-BUCMWZ,OB5VMB-B4U2U-DK2WRW',
+  description: 'Comma-delimited list of up to 50 transaction IDs',
   displayOptions: { show: { resource: ['order'], operation: ['get'] } },
 },
 {
   displayName: 'Options',
-  name: 'getOptions',
+  name: 'queryOptions',
   type: 'collection',
   placeholder: 'Add Option',
   default: {},
   displayOptions: { show: { resource: ['order'], operation: ['get'] } },
   options: [
-    {
-      displayName: 'Consolidate Taker Trades',
-      name: 'consolidate_taker',
-      type: 'boolean',
-      default: true,
-      description: 'Whether to consolidate trades by individual taker trades',
-    },
-    {
-      displayName: 'Include Trades',
-      name: 'trades',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to include trades related to the orders in the output',
-    },
-    {
-      displayName: 'User Reference',
-      name: 'userref',
-      type: 'number',
-      default: 0,
-      description: 'Restrict results to the given user reference',
-    },
+    { displayName: 'Include Trades', name: 'trades', type: 'boolean', default: false, description: 'Whether to include trades related to the orders' },
+    { displayName: 'User Reference', name: 'userref', type: 'number', default: 0, description: 'Restrict results to the given user reference' },
+    { displayName: 'Client Order ID', name: 'cl_ord_id', type: 'string', default: '', description: 'Restrict results to the given client order ID' },
+    { displayName: 'Consolidate Taker', name: 'consolidate_taker', type: 'boolean', default: true, description: 'Whether to consolidate trades by individual taker trades' },
   ],
 },
 {
@@ -996,29 +968,11 @@ export class KrakenExchange implements INodeType {
   type: 'collection',
   placeholder: 'Add Option',
   default: {},
-  displayOptions: { show: { resource: ['order'], operation: ['getOpen'] } },
+  displayOptions: { show: { resource: ['order'], operation: ['getAllOpen'] } },
   options: [
-    {
-      displayName: 'Client Order ID',
-      name: 'cl_ord_id',
-      type: 'string',
-      default: '',
-      description: 'Restrict results to the given client order ID',
-    },
-    {
-      displayName: 'Include Trades',
-      name: 'trades',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to include trades related to the orders in the output',
-    },
-    {
-      displayName: 'User Reference',
-      name: 'userref',
-      type: 'number',
-      default: 0,
-      description: 'Restrict results to the given user reference',
-    },
+    { displayName: 'Include Trades', name: 'trades', type: 'boolean', default: false },
+    { displayName: 'User Reference', name: 'userref', type: 'number', default: 0 },
+    { displayName: 'Client Order ID', name: 'cl_ord_id', type: 'string', default: '' },
   ],
 },
 {
@@ -1027,7 +981,7 @@ export class KrakenExchange implements INodeType {
   type: 'boolean',
   default: false,
   description: 'Whether to return all results or only up to a given limit',
-  displayOptions: { show: { resource: ['order'], operation: ['getClosed'] } },
+  displayOptions: { show: { resource: ['order'], operation: ['getAllClosed'] } },
 },
 {
   displayName: 'Limit',
@@ -1036,7 +990,7 @@ export class KrakenExchange implements INodeType {
   typeOptions: { minValue: 1 },
   default: 50,
   description: 'Max number of results to return',
-  displayOptions: { show: { resource: ['order'], operation: ['getClosed'], returnAll: [false] } },
+  displayOptions: { show: { resource: ['order'], operation: ['getAllClosed'], returnAll: [false] } },
 },
 {
   displayName: 'Options',
@@ -1044,15 +998,14 @@ export class KrakenExchange implements INodeType {
   type: 'collection',
   placeholder: 'Add Option',
   default: {},
-  displayOptions: { show: { resource: ['order'], operation: ['getClosed'] } },
+  displayOptions: { show: { resource: ['order'], operation: ['getAllClosed'] } },
   options: [
-    {
-      displayName: 'Client Order ID',
-      name: 'cl_ord_id',
-      type: 'string',
-      default: '',
-      description: 'Restrict results to the given client order ID',
-    },
+    { displayName: 'Include Trades', name: 'trades', type: 'boolean', default: false },
+    { displayName: 'User Reference', name: 'userref', type: 'number', default: 0 },
+    { displayName: 'Client Order ID', name: 'cl_ord_id', type: 'string', default: '' },
+    { displayName: 'Start', name: 'start', type: 'string', default: '', description: 'Starting unix timestamp or order txid (exclusive)' },
+    { displayName: 'End', name: 'end', type: 'string', default: '', description: 'Ending unix timestamp or order txid (inclusive)' },
+    { displayName: 'Offset', name: 'ofs', type: 'number', default: 0, description: 'Result offset to start pagination from' },
     {
       displayName: 'Close Time',
       name: 'closetime',
@@ -1063,43 +1016,9 @@ export class KrakenExchange implements INodeType {
         { name: 'Open', value: 'open' },
       ],
       default: 'both',
-      description: 'Which time to use when filtering by start and end',
+      description: 'Which time to use when searching',
     },
-    {
-      displayName: 'Consolidate Taker Trades',
-      name: 'consolidate_taker',
-      type: 'boolean',
-      default: true,
-      description: 'Whether to consolidate trades by individual taker trades',
-    },
-    {
-      displayName: 'End',
-      name: 'end',
-      type: 'string',
-      default: '',
-      description: 'Ending Unix timestamp or order transaction ID of results (inclusive)',
-    },
-    {
-      displayName: 'Include Trades',
-      name: 'trades',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to include trades related to the orders in the output',
-    },
-    {
-      displayName: 'Start',
-      name: 'start',
-      type: 'string',
-      default: '',
-      description: 'Starting Unix timestamp or order transaction ID of results (exclusive)',
-    },
-    {
-      displayName: 'User Reference',
-      name: 'userref',
-      type: 'number',
-      default: 0,
-      description: 'Restrict results to the given user reference',
-    },
+    { displayName: 'Consolidate Taker', name: 'consolidate_taker', type: 'boolean', default: true },
   ],
 },
 {
@@ -1108,10 +1027,9 @@ export class KrakenExchange implements INodeType {
   type: 'options',
   options: [
     { name: 'Transaction ID', value: 'txid' },
-    { name: 'Client Order ID', value: 'clOrdId' },
+    { name: 'Client Order ID', value: 'cl_ord_id' },
   ],
   default: 'txid',
-  description: 'How to identify the order to amend',
   displayOptions: { show: { resource: ['order'], operation: ['update'] } },
 },
 {
@@ -1120,64 +1038,27 @@ export class KrakenExchange implements INodeType {
   type: 'string',
   required: true,
   default: '',
-  description: 'The Kraken transaction ID or client order ID of the order to amend',
+  description: 'Kraken transaction ID or client order ID of the order to amend',
   displayOptions: { show: { resource: ['order'], operation: ['update'] } },
 },
 {
-  displayName: 'Update Fields',
+  displayName: 'Amend Fields',
   name: 'amendFields',
   type: 'collection',
   placeholder: 'Add Field',
   default: {},
   displayOptions: { show: { resource: ['order'], operation: ['update'] } },
   options: [
-    {
-      displayName: 'Deadline',
-      name: 'deadline',
-      type: 'string',
-      default: '',
-      placeholder: '2024-01-01T00:00:00.000Z',
-      description: 'RFC3339 timestamp after which the amend request should be rejected',
-    },
-    {
-      displayName: 'Display Quantity',
-      name: 'display_qty',
-      type: 'string',
-      default: '',
-      description: 'New visible quantity for iceberg orders',
-    },
-    {
-      displayName: 'Limit Price',
-      name: 'limit_price',
-      type: 'string',
-      default: '',
-      description: 'New limit price. Relative values like +10 or -1% are supported for trailing-stop-limit orders.',
-    },
-    {
-      displayName: 'Order Quantity',
-      name: 'order_qty',
-      type: 'string',
-      default: '',
-      description: 'New order quantity in terms of the base asset',
-    },
-    {
-      displayName: 'Post Only',
-      name: 'post_only',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to reject the amend if the new limit price would take liquidity',
-    },
-    {
-      displayName: 'Trigger Price',
-      name: 'trigger_price',
-      type: 'string',
-      default: '',
-      description: 'New trigger price for stop/take-profit/trailing orders',
-    },
+    { displayName: 'Order Quantity', name: 'order_qty', type: 'string', default: '', description: 'New order quantity in base asset' },
+    { displayName: 'Display Quantity', name: 'display_qty', type: 'string', default: '', description: 'New visible quantity for iceberg orders' },
+    { displayName: 'Limit Price', name: 'limit_price', type: 'string', default: '', description: 'New limit price' },
+    { displayName: 'Trigger Price', name: 'trigger_price', type: 'string', default: '', description: 'New trigger price for stop/take-profit orders' },
+    { displayName: 'Post Only', name: 'post_only', type: 'boolean', default: false, description: 'Whether the amend should be rejected if the new limit price would take liquidity' },
+    { displayName: 'Deadline', name: 'deadline', type: 'string', default: '', description: 'RFC3339 timestamp after which the amend should be rejected' },
   ],
 },
 {
-  displayName: 'Order ID',
+  displayName: 'Transaction ID',
   name: 'editTxid',
   type: 'string',
   required: true,
@@ -1186,147 +1067,87 @@ export class KrakenExchange implements INodeType {
   displayOptions: { show: { resource: ['order'], operation: ['edit'] } },
 },
 {
-  displayName: 'Update Fields',
+  displayName: 'Edit Fields',
   name: 'editFields',
   type: 'collection',
   placeholder: 'Add Field',
   default: {},
   displayOptions: { show: { resource: ['order'], operation: ['edit'] } },
   options: [
-    {
-      displayName: 'Cancel Response',
-      name: 'cancel_response',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to cancel the original order if the edit fails',
-    },
-    {
-      displayName: 'Deadline',
-      name: 'deadline',
-      type: 'string',
-      default: '',
-      placeholder: '2024-01-01T00:00:00.000Z',
-      description: 'RFC3339 timestamp after which the edit request should be rejected',
-    },
-    {
-      displayName: 'Display Volume',
-      name: 'displayvol',
-      type: 'string',
-      default: '',
-      description: 'New visible quantity for iceberg orders',
-    },
-    {
-      displayName: 'Order Flags',
-      name: 'oflags',
-      type: 'multiOptions',
-      options: [
-        { name: 'Fee in Base Currency (Fcib)', value: 'fcib' },
-        { name: 'Fee in Quote Currency (Fciq)', value: 'fciq' },
-        { name: 'Post Only (Post)', value: 'post' },
-      ],
-      default: [],
-      description: 'Order flags for the replacement order',
-    },
-    {
-      displayName: 'Price',
-      name: 'price',
-      type: 'string',
-      default: '',
-      description: 'New primary price',
-    },
-    {
-      displayName: 'Secondary Price',
-      name: 'price2',
-      type: 'string',
-      default: '',
-      description: 'New secondary price',
-    },
-    {
-      displayName: 'User Reference',
-      name: 'userref',
-      type: 'number',
-      default: 0,
-      description: 'User reference for the replacement order',
-    },
-    {
-      displayName: 'Volume',
-      name: 'volume',
-      type: 'string',
-      default: '',
-      description: 'New order quantity in terms of the base asset',
-    },
+    { displayName: 'Volume', name: 'volume', type: 'string', default: '' },
+    { displayName: 'Display Volume', name: 'displayvol', type: 'string', default: '' },
+    { displayName: 'Price', name: 'price', type: 'string', default: '' },
+    { displayName: 'Price2', name: 'price2', type: 'string', default: '' },
+    { displayName: 'Order Flags', name: 'oflags', type: 'multiOptions', options: [{ name: 'Post Only', value: 'post' }, { name: 'Fee in Base Currency', value: 'fcib' }, { name: 'Fee in Quote Currency', value: 'fciq' }, { name: 'No Market Price Protection', value: 'nompp' }, { name: 'Volume in Quote Currency', value: 'viqc' }], default: [] },
+    { displayName: 'Deadline', name: 'deadline', type: 'string', default: '' },
+    { displayName: 'Cancel Response', name: 'cancel_response', type: 'boolean', default: false, description: 'Whether to queue the new order if the original order could not be cancelled' },
+    { displayName: 'User Reference', name: 'userref', type: 'number', default: 0, description: 'New user reference for the replacement order' },
   ],
 },
 {
   displayName: 'Order ID',
-  name: 'amendsOrderId',
+  name: 'order_id',
   type: 'string',
   required: true,
   default: '',
-  description: 'The Kraken transaction ID of the order whose amend history to retrieve',
-  displayOptions: { show: { resource: ['order'], operation: ['getAmends'] } },
+  description: 'Kraken order ID to fetch the amend history for',
+  displayOptions: { show: { resource: ['order'], operation: ['getAmendHistory'] } },
 },
 {
-  displayName: 'Identify Order By',
-  name: 'cancelIdType',
+  displayName: 'Cancel By',
+  name: 'cancelBy',
   type: 'options',
   options: [
     { name: 'Transaction ID', value: 'txid' },
     { name: 'User Reference', value: 'userref' },
-    { name: 'Client Order ID', value: 'clOrdId' },
+    { name: 'Client Order ID', value: 'cl_ord_id' },
   ],
   default: 'txid',
-  description: 'How to identify the order(s) to cancel. A user reference cancels all orders sharing it.',
   displayOptions: { show: { resource: ['order'], operation: ['delete'] } },
 },
 {
-  displayName: 'Order ID',
+  displayName: 'Identifier',
   name: 'cancelId',
   type: 'string',
   required: true,
   default: '',
-  description: 'Transaction ID, user reference, or client order ID of the order to cancel',
+  description: 'Transaction ID, user reference or client order ID of the order(s) to cancel',
   displayOptions: { show: { resource: ['order'], operation: ['delete'] } },
 },
 {
-  displayName: 'Identify Orders By',
-  name: 'batchCancelIdType',
-  type: 'options',
-  options: [
-    { name: 'Transaction IDs / User References', value: 'txid' },
-    { name: 'Client Order IDs', value: 'clOrdId' },
-  ],
-  default: 'txid',
-  description: 'How to identify the orders to cancel',
+  displayName: 'Transaction IDs / User References',
+  name: 'batchOrderIds',
+  type: 'string',
+  default: '',
+  placeholder: 'OG5V2Y-RYKVL-DT3V3B,OP5V2Y-RYKVL-ET3V3B',
+  description: 'Comma-separated transaction IDs or user references to cancel (max 50 total)',
   displayOptions: { show: { resource: ['order'], operation: ['deleteBatch'] } },
 },
 {
-  displayName: 'Order IDs',
-  name: 'batchCancelIds',
+  displayName: 'Client Order IDs',
+  name: 'batchClOrdIds',
   type: 'string',
-  required: true,
   default: '',
-  placeholder: 'OG5V2Y-RYKVL-DT3V3B, OP5V2Y-RYKVL-ET3V3B',
-  description: 'Comma-separated list of up to 50 order identifiers',
+  description: 'Comma-separated client order IDs to cancel',
   displayOptions: { show: { resource: ['order'], operation: ['deleteBatch'] } },
 },
 {
   displayName: 'Timeout (Seconds)',
   name: 'timeout',
   type: 'number',
+  typeOptions: { minValue: 0 },
   required: true,
-  typeOptions: { minValue: 0, maxValue: 86400 },
   default: 60,
-  description: 'Duration in seconds after which all open orders are cancelled unless the timer is reset. Use 0 to disable the timer.',
-  displayOptions: { show: { resource: ['order'], operation: ['cancelAllAfter'] } },
+  description: 'Seconds after which all orders are cancelled unless the call is repeated. 0 disables the timer.',
+  displayOptions: { show: { resource: ['order'], operation: ['setDeadMansSwitch'] } },
 },
 {
   displayName: 'Return All',
   name: 'returnAll',
   type: 'boolean',
   default: false,
-  description: 'Whether to return all results or only up to a given limit. Kraken returns 50 trades per page; all pages are fetched automatically using the "ofs" offset.',
   displayOptions: { show: { resource: ['trade'], operation: ['getAll'] } },
+  description: 'Whether to return all results or only up to a given limit. Each page of 50 trades adds 2 to the API rate counter, so consider using a date range or a page delay for large histories.',
 },
 {
   displayName: 'Limit',
@@ -1334,45 +1155,24 @@ export class KrakenExchange implements INodeType {
   type: 'number',
   typeOptions: { minValue: 1 },
   default: 50,
-  description: 'Max number of results to return',
   displayOptions: { show: { resource: ['trade'], operation: ['getAll'], returnAll: [false] } },
+  description: 'Max number of results to return',
 },
 {
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
+  displayName: 'Filters',
+  name: 'filters',
   type: 'collection',
-  placeholder: 'Add Field',
+  placeholder: 'Add Filter',
   default: {},
   displayOptions: { show: { resource: ['trade'], operation: ['getAll'] } },
   options: [
-    {
-      displayName: 'Consolidate Taker Trades',
-      name: 'consolidateTaker',
-      type: 'boolean',
-      default: true,
-      description: 'Whether to consolidate taker trades by individual taker trades',
-    },
     {
       displayName: 'End',
       name: 'end',
       type: 'string',
       default: '',
-      placeholder: '1688669448 or 2024-01-31T00:00:00Z or TXID',
-      description: 'Ending unix timestamp (seconds), ISO date, or trade TXID of results (inclusive)',
-    },
-    {
-      displayName: 'Include Ledger IDs',
-      name: 'ledgers',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to include related ledger entry IDs for each trade',
-    },
-    {
-      displayName: 'Include Related Trades',
-      name: 'trades',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to include trades related to a position in the output',
+      placeholder: '2024-12-31T23:59:59Z or 1735689599 or TXID',
+      description: 'Ending date/time (inclusive). Accepts an ISO date, a Unix timestamp in seconds, or a trade transaction ID.',
     },
     {
       displayName: 'Offset',
@@ -1380,30 +1180,22 @@ export class KrakenExchange implements INodeType {
       type: 'number',
       typeOptions: { minValue: 0 },
       default: 0,
-      description: 'Result offset to start pagination from (only used when Return All is disabled)',
-    },
-    {
-      displayName: 'One-Time Password (2FA)',
-      name: 'otp',
-      type: 'string',
-      typeOptions: { password: true },
-      default: '',
-      description: 'Two-factor password, required if 2FA is enabled on the API key',
+      description: 'Result offset to start from (ofs). Use this to resume pagination manually.',
     },
     {
       displayName: 'Start',
       name: 'start',
       type: 'string',
       default: '',
-      placeholder: '1688669448 or 2024-01-01T00:00:00Z or TXID',
-      description: 'Starting unix timestamp (seconds), ISO date, or trade TXID of results (exclusive)',
+      placeholder: '2024-01-01T00:00:00Z or 1704067200 or TXID',
+      description: 'Starting date/time (exclusive). Accepts an ISO date, a Unix timestamp in seconds, or a trade transaction ID.',
     },
     {
       displayName: 'Type',
       name: 'type',
       type: 'options',
       default: 'all',
-      description: 'Type of trade to return',
+      description: 'Type of trades to return',
       options: [
         { name: 'All', value: 'all' },
         { name: 'Any Position', value: 'any position' },
@@ -1415,20 +1207,74 @@ export class KrakenExchange implements INodeType {
   ],
 },
 {
-  displayName: 'Trade IDs',
-  name: 'txid',
+  displayName: 'Options',
+  name: 'options',
+  type: 'collection',
+  placeholder: 'Add Option',
+  default: {},
+  displayOptions: { show: { resource: ['trade'], operation: ['getAll'] } },
+  options: [
+    {
+      displayName: 'Consolidate Taker Trades',
+      name: 'consolidateTaker',
+      type: 'boolean',
+      default: true,
+      description: 'Whether to consolidate taker trades by individual taker trades',
+    },
+    {
+      displayName: 'Delay Between Pages (Ms)',
+      name: 'pageDelay',
+      type: 'number',
+      typeOptions: { minValue: 0 },
+      default: 0,
+      description: 'Milliseconds to wait between page requests when returning many results. Use this to avoid "EAPI:Rate limit exceeded" errors, since each page adds 2 to the API counter.',
+    },
+    {
+      displayName: 'Include Ledger IDs',
+      name: 'ledgers',
+      type: 'boolean',
+      default: false,
+      description: 'Whether to include the related ledger entry IDs for each trade',
+    },
+    {
+      displayName: 'Include Related Trades',
+      name: 'trades',
+      type: 'boolean',
+      default: false,
+      description: 'Whether to include trades related to a position in the output',
+    },
+    {
+      displayName: 'Two-Factor Password (OTP)',
+      name: 'otp',
+      type: 'string',
+      typeOptions: { password: true },
+      default: '',
+      description: 'Required if 2FA is enabled on the API key',
+    },
+    {
+      displayName: 'Without Count',
+      name: 'withoutCount',
+      type: 'boolean',
+      default: false,
+      description: 'Whether to skip counting the total number of matching trades. This is faster for large trade histories.',
+    },
+  ],
+},
+{
+  displayName: 'Transaction IDs',
+  name: 'txids',
   type: 'string',
   required: true,
   default: '',
-  placeholder: 'THVRQM-33VKH-UCI7BS, TTEUX3-HDAAA-RC2RUO',
-  description: 'Comma-separated list of trade transaction IDs to query (maximum 20)',
+  placeholder: 'TCWJEG-FL4SZ-3FKGH6,TZX2WP-XSEOP-FP7WYR',
   displayOptions: { show: { resource: ['trade'], operation: ['get'] } },
+  description: 'Comma-separated list of trade transaction IDs. Kraken accepts up to 20 IDs per request, so longer lists are split into several requests automatically.',
 },
 {
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
+  displayName: 'Options',
+  name: 'options',
   type: 'collection',
-  placeholder: 'Add Field',
+  placeholder: 'Add Option',
   default: {},
   displayOptions: { show: { resource: ['trade'], operation: ['get'] } },
   options: [
@@ -1440,94 +1286,95 @@ export class KrakenExchange implements INodeType {
       description: 'Whether to include trades related to a position in the output',
     },
     {
-      displayName: 'One-Time Password (2FA)',
+      displayName: 'Two-Factor Password (OTP)',
       name: 'otp',
       type: 'string',
       typeOptions: { password: true },
       default: '',
-      description: 'Two-factor password, required if 2FA is enabled on the API key',
+      description: 'Required if 2FA is enabled on the API key',
     },
   ],
 },
 {
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
+  displayName: 'Options',
+  name: 'options',
   type: 'collection',
-  placeholder: 'Add Field',
+  placeholder: 'Add Option',
   default: {},
   displayOptions: { show: { resource: ['trade'], operation: ['getOpenPositions'] } },
   options: [
     {
-      displayName: 'Consolidation',
-      name: 'consolidation',
-      type: 'options',
-      default: '',
-      description: 'Consolidate positions by market/pair',
-      options: [
-        { name: 'None', value: '' },
-        { name: 'Market', value: 'market' },
-      ],
+      displayName: 'Consolidate by Market',
+      name: 'consolidateByMarket',
+      type: 'boolean',
+      default: false,
+      description: 'Whether to consolidate positions by market or pair (consolidation=market)',
     },
     {
-      displayName: 'Include P&L Calculations',
+      displayName: 'Include Profit/Loss Calculations',
       name: 'docalcs',
       type: 'boolean',
       default: false,
-      description: 'Whether to include profit/loss calculations',
+      description: 'Whether to include profit/loss calculations for each position',
     },
     {
-      displayName: 'One-Time Password (2FA)',
-      name: 'otp',
-      type: 'string',
-      typeOptions: { password: true },
-      default: '',
-      description: 'Two-factor password, required if 2FA is enabled on the API key',
-    },
-    {
-      displayName: 'Position Trade IDs',
+      displayName: 'Position Transaction IDs',
       name: 'txid',
       type: 'string',
       default: '',
-      placeholder: 'TF5GVO-T7ZZ2-6NBKBI, T24DOR-TAFLM-ID3NYP',
-      description: 'Comma-separated list of position transaction IDs to restrict output to',
+      placeholder: 'TF5GVO-T7ZZ2-6NBKBI,T24DOR-TAFLM-ID3NYP',
+      description: 'Comma-separated list of position transaction IDs to restrict the output to',
     },
-  ],
-},
-{
-  displayName: 'Pairs',
-  name: 'pair',
-  type: 'string',
-  default: '',
-  placeholder: 'XBTUSD, ETHEUR',
-  description: 'Comma-separated list of asset pairs to get fee info for. Use Kraken altnames (e.g. XBTUSD) or legacy names (e.g. XXBTZUSD). Kraken uses XBT instead of BTC. Leave empty to only return volume.',
-  displayOptions: { show: { resource: ['trade'], operation: ['getVolume'] } },
-},
-{
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
-  type: 'collection',
-  placeholder: 'Add Field',
-  default: {},
-  displayOptions: { show: { resource: ['trade'], operation: ['getVolume'] } },
-  options: [
     {
-      displayName: 'One-Time Password (2FA)',
+      displayName: 'Two-Factor Password (OTP)',
       name: 'otp',
       type: 'string',
       typeOptions: { password: true },
       default: '',
-      description: 'Two-factor password, required if 2FA is enabled on the API key',
+      description: 'Required if 2FA is enabled on the API key',
     },
   ],
 },
 {
-  displayName: 'Asset',
+  displayName: 'Split Into Items',
+  name: 'splitIntoItems',
+  type: 'boolean',
+  default: true,
+  description: 'Whether to output one item per asset instead of a single item keyed by asset name',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['getBalance', 'getExtendedBalance'],
+    },
+  },
+},
+{
+  displayName: 'Base Asset',
   name: 'tradeBalanceAsset',
   type: 'string',
   default: 'ZUSD',
   placeholder: 'ZUSD',
-  description: 'Base asset used to determine the balance (Kraken asset code, e.g. ZUSD, ZEUR, XXBT)',
-  displayOptions: { show: { resource: ['account'], operation: ['getTradeBalance'] } },
+  description: 'Base asset used to determine balance (e.g. ZUSD, ZEUR, XXBT). Leave empty for the Kraken default (ZUSD).',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['getTradeBalance'],
+    },
+  },
+},
+{
+  displayName: 'Pairs',
+  name: 'tradeVolumePairs',
+  type: 'string',
+  default: '',
+  placeholder: 'XXBTZUSD,XETHZUSD',
+  description: 'Comma-delimited list of asset pairs to get fee info on. Leave empty to only return volume.',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['getTradeVolume'],
+    },
+  },
 },
 {
   displayName: 'Username',
@@ -1536,7 +1383,12 @@ export class KrakenExchange implements INodeType {
   required: true,
   default: '',
   description: 'Username for the new subaccount',
-  displayOptions: { show: { resource: ['account'], operation: ['createSubaccount'] } },
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['createSubaccount'],
+    },
+  },
 },
 {
   displayName: 'Email',
@@ -1546,7 +1398,12 @@ export class KrakenExchange implements INodeType {
   required: true,
   default: '',
   description: 'Email address for the new subaccount',
-  displayOptions: { show: { resource: ['account'], operation: ['createSubaccount'] } },
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['createSubaccount'],
+    },
+  },
 },
 {
   displayName: 'Asset',
@@ -1555,8 +1412,13 @@ export class KrakenExchange implements INodeType {
   required: true,
   default: '',
   placeholder: 'XBT',
-  description: 'Asset being transferred (Kraken asset code or altname, e.g. XBT, ETH, USD)',
-  displayOptions: { show: { resource: ['account'], operation: ['transferToSubaccount'] } },
+  description: 'Asset being transferred (e.g. XBT, USD, ETH)',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['transferBetweenAccounts'],
+    },
+  },
 },
 {
   displayName: 'Amount',
@@ -1565,8 +1427,13 @@ export class KrakenExchange implements INodeType {
   required: true,
   default: '',
   placeholder: '0.5',
-  description: 'Amount of the asset to transfer (as a decimal string to preserve precision)',
-  displayOptions: { show: { resource: ['account'], operation: ['transferToSubaccount'] } },
+  description: 'Amount of the asset to transfer. Sent as a string to preserve precision.',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['transferBetweenAccounts'],
+    },
+  },
 },
 {
   displayName: 'From Account',
@@ -1574,8 +1441,14 @@ export class KrakenExchange implements INodeType {
   type: 'string',
   required: true,
   default: '',
-  description: 'IIBAN of the source account (master or subaccount)',
-  displayOptions: { show: { resource: ['account'], operation: ['transferToSubaccount'] } },
+  placeholder: 'AA00 AAAA AAAA AAAA',
+  description: 'IIBAN of the source account',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['transferBetweenAccounts'],
+    },
+  },
 },
 {
   displayName: 'To Account',
@@ -1583,15 +1456,167 @@ export class KrakenExchange implements INodeType {
   type: 'string',
   required: true,
   default: '',
-  description: 'IIBAN of the destination account (master or subaccount)',
-  displayOptions: { show: { resource: ['account'], operation: ['transferToSubaccount'] } },
+  placeholder: 'BB00 BBBB BBBB BBBB',
+  description: 'IIBAN of the destination account',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['transferBetweenAccounts'],
+    },
+  },
 },
 {
-  displayName: 'Options',
-  name: 'accountOptions',
+  displayName: 'Report Type',
+  name: 'exportReport',
+  type: 'options',
+  required: true,
+  options: [
+    { name: 'Trades', value: 'trades' },
+    { name: 'Ledgers', value: 'ledgers' },
+  ],
+  default: 'trades',
+  description: 'Type of data to export',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['createExport', 'getAllExports'],
+    },
+  },
+},
+{
+  displayName: 'Format',
+  name: 'exportFormat',
+  type: 'options',
+  options: [
+    { name: 'CSV', value: 'CSV' },
+    { name: 'TSV', value: 'TSV' },
+  ],
+  default: 'CSV',
+  description: 'File format of the export',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['createExport'],
+    },
+  },
+},
+{
+  displayName: 'Description',
+  name: 'exportDescription',
+  type: 'string',
+  required: true,
+  default: '',
+  placeholder: 'My n8n export',
+  description: 'Description for the export report',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['createExport'],
+    },
+  },
+},
+{
+  displayName: 'Additional Fields',
+  name: 'exportAdditionalFields',
   type: 'collection',
-  placeholder: 'Add Option',
+  placeholder: 'Add Field',
   default: {},
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['createExport'],
+    },
+  },
+  options: [
+    {
+      displayName: 'Fields',
+      name: 'fields',
+      type: 'string',
+      default: 'all',
+      description: 'Comma-delimited list of fields to include. Trades: ordertxid, time, ordertype, price, cost, fee, vol, margin, misc, ledgers. Ledgers: refid, time, type, aclass, asset, amount, fee, balance. Use "all" for every field.',
+    },
+    {
+      displayName: 'Start Time',
+      name: 'starttm',
+      type: 'dateTime',
+      default: '',
+      description: 'Start of the report period (defaults to 1st of the current month)',
+    },
+    {
+      displayName: 'End Time',
+      name: 'endtm',
+      type: 'dateTime',
+      default: '',
+      description: 'End of the report period (defaults to now)',
+    },
+  ],
+},
+{
+  displayName: 'Report ID',
+  name: 'exportId',
+  type: 'string',
+  required: true,
+  default: '',
+  description: 'ID of the export report',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['getExport', 'deleteExport'],
+    },
+  },
+},
+{
+  displayName: 'Put Output File in Field',
+  name: 'binaryPropertyName',
+  type: 'string',
+  required: true,
+  default: 'data',
+  hint: 'The name of the output binary field to put the ZIP file in',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['getExport'],
+    },
+  },
+},
+{
+  displayName: 'File Name',
+  name: 'exportFileName',
+  type: 'string',
+  default: '',
+  placeholder: 'kraken-export.zip',
+  description: 'File name for the downloaded ZIP. Defaults to kraken-export-{ID}.zip.',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['getExport'],
+    },
+  },
+},
+{
+  displayName: 'Removal Type',
+  name: 'removeType',
+  type: 'options',
+  options: [
+    { name: 'Cancel', value: 'cancel', description: 'Cancel an export that is queued or processing' },
+    { name: 'Delete', value: 'delete', description: 'Delete an export that has already been processed' },
+  ],
+  default: 'delete',
+  description: 'Whether to cancel or delete the export report',
+  displayOptions: {
+    show: {
+      resource: ['account'],
+      operation: ['deleteExport'],
+    },
+  },
+},
+{
+  displayName: 'Two-Factor Password (OTP)',
+  name: 'accountOtp',
+  type: 'string',
+  typeOptions: { password: true },
+  default: '',
+  description: 'One-time password, required only if the API key has two-factor authentication enabled. Overrides any OTP set in the credentials.',
   displayOptions: {
     show: {
       resource: ['account'],
@@ -1599,45 +1624,58 @@ export class KrakenExchange implements INodeType {
         'getBalance',
         'getExtendedBalance',
         'getTradeBalance',
+        'getTradeVolume',
         'createSubaccount',
-        'transferToSubaccount',
-        'getWebSocketsToken',
+        'transferBetweenAccounts',
+        'getWebSocketToken',
+        'createExport',
+        'getAllExports',
+        'getExport',
+        'deleteExport',
       ],
     },
   },
-  options: [
-    {
-      displayName: 'Two-Factor Password (OTP)',
-      name: 'otp',
-      type: 'string',
-      typeOptions: { password: true },
-      default: '',
-      description: 'Required only if two-factor authentication is enabled on the API key',
-    },
-  ],
+},
+{
+  displayName: 'Ledger IDs',
+  name: 'ledgerIds',
+  type: 'string',
+  required: true,
+  default: '',
+  placeholder: 'L4UESK-KG3EQ-UFO4T5,LRU3NG-BJC7W-J4MTKM',
+  description: 'Comma-separated list of ledger IDs to query (maximum 20)',
+  displayOptions: { show: { resource: ['ledger'], operation: ['get'] } },
+},
+{
+  displayName: 'Include Trades',
+  name: 'trades',
+  type: 'boolean',
+  default: false,
+  description: 'Whether to include trades related to the ledger entries in the output',
+  displayOptions: { show: { resource: ['ledger'], operation: ['get'] } },
 },
 {
   displayName: 'Return All',
   name: 'returnAll',
   type: 'boolean',
   default: false,
-  description: 'Whether to return all results or only up to a given limit. Kraken returns 50 entries per page; all pages are fetched automatically.',
+  description: 'Whether to return all results or only up to a given limit. Each page of 50 entries costs +2 on the API rate counter.',
   displayOptions: { show: { resource: ['ledger'], operation: ['getAll'] } },
 },
 {
   displayName: 'Limit',
   name: 'limit',
   type: 'number',
-  default: 50,
   typeOptions: { minValue: 1 },
+  default: 50,
   description: 'Max number of results to return',
   displayOptions: { show: { resource: ['ledger'], operation: ['getAll'], returnAll: [false] } },
 },
 {
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
+  displayName: 'Filters',
+  name: 'filters',
   type: 'collection',
-  placeholder: 'Add Field',
+  placeholder: 'Add Filter',
   default: {},
   displayOptions: { show: { resource: ['ledger'], operation: ['getAll'] } },
   options: [
@@ -1646,15 +1684,15 @@ export class KrakenExchange implements INodeType {
       name: 'asset',
       type: 'string',
       default: '',
-      placeholder: 'XBT,ETH,ZUSD',
-      description: 'Comma-delimited list of assets to restrict output to. Kraken uses legacy codes (e.g. XBT instead of BTC). Leave empty for all assets.',
+      placeholder: 'XXBT,ZUSD',
+      description: 'Comma-separated list of assets to restrict output to (e.g. XXBT, ZUSD, XBT). Defaults to all assets.',
     },
     {
       displayName: 'Asset Class',
       name: 'aclass',
       type: 'string',
       default: 'currency',
-      description: 'Asset class to filter on',
+      description: 'Asset class to filter on (default "currency")',
     },
     {
       displayName: 'Type',
@@ -1666,13 +1704,10 @@ export class KrakenExchange implements INodeType {
         { name: 'Adjustment', value: 'adjustment' },
         { name: 'All', value: 'all' },
         { name: 'Credit', value: 'credit' },
-        { name: 'Custody Transfer', value: 'custodytransfer' },
         { name: 'Deposit', value: 'deposit' },
         { name: 'Dividend', value: 'dividend' },
         { name: 'Margin', value: 'margin' },
-        { name: 'NFT Creator Fee', value: 'nftcreatorfee' },
-        { name: 'NFT Rebate', value: 'nftrebate' },
-        { name: 'NFT Trade', value: 'nfttrade' },
+        { name: 'NFT Rebate', value: 'nft_rebate' },
         { name: 'Rollover', value: 'rollover' },
         { name: 'Sale', value: 'sale' },
         { name: 'Settled', value: 'settled' },
@@ -1687,23 +1722,23 @@ export class KrakenExchange implements INodeType {
       name: 'start',
       type: 'string',
       default: '',
-      placeholder: '1688667796 or 2024-01-01T00:00:00Z or L4UESK-KG3EQ-UFO4T5',
-      description: 'Starting unix timestamp (seconds), ISO 8601 date, or ledger ID of results (exclusive)',
+      placeholder: '2024-01-01T00:00:00Z or 1704067200 or L4UESK-KG3EQ-UFO4T5',
+      description: 'Starting timestamp (exclusive) or ledger ID. Accepts an ISO date, a Unix timestamp in seconds, or a ledger ID.',
     },
     {
       displayName: 'End',
       name: 'end',
       type: 'string',
       default: '',
-      placeholder: '1688667796 or 2024-12-31T23:59:59Z or L4UESK-KG3EQ-UFO4T5',
-      description: 'Ending unix timestamp (seconds), ISO 8601 date, or ledger ID of results (inclusive)',
+      placeholder: '2024-12-31T23:59:59Z or 1735689599 or L4UESK-KG3EQ-UFO4T5',
+      description: 'Ending timestamp (inclusive) or ledger ID. Accepts an ISO date, a Unix timestamp in seconds, or a ledger ID.',
     },
     {
       displayName: 'Offset',
       name: 'ofs',
       type: 'number',
-      default: 0,
       typeOptions: { minValue: 0 },
+      default: 0,
       description: 'Result offset to start pagination from',
     },
     {
@@ -1711,43 +1746,17 @@ export class KrakenExchange implements INodeType {
       name: 'without_count',
       type: 'boolean',
       default: false,
-      description: 'Whether to skip retrieving the total count of ledger entries. Speeds up requests for users with many entries; pagination then stops when a page returns fewer than 50 results.',
-    },
-    {
-      displayName: 'Two-Factor Password (OTP)',
-      name: 'otp',
-      type: 'string',
-      typeOptions: { password: true },
-      default: '',
-      description: 'One-time password, required only if the API key has 2FA enabled. Overrides the OTP in the credentials.',
+      description: 'Whether to skip calculating the total count of ledger entries (faster for large histories). When enabled, pagination stops on the first page with fewer than 50 entries.',
     },
   ],
 },
 {
-  displayName: 'Ledger IDs',
-  name: 'ledgerIds',
-  type: 'string',
-  required: true,
-  default: '',
-  placeholder: 'L4UESK-KG3EQ-UFO4T5,LUI2YS-WAPJF-MRCMVA',
-  description: 'Comma-delimited list of ledger IDs to query (maximum 20)',
-  displayOptions: { show: { resource: ['ledger'], operation: ['get'] } },
-},
-{
-  displayName: 'Include Trades',
-  name: 'trades',
-  type: 'boolean',
-  default: false,
-  description: 'Whether to include trades related to the ledger entries in the output',
-  displayOptions: { show: { resource: ['ledger'], operation: ['get'] } },
-},
-{
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
+  displayName: 'Options',
+  name: 'options',
   type: 'collection',
-  placeholder: 'Add Field',
+  placeholder: 'Add Option',
   default: {},
-  displayOptions: { show: { resource: ['ledger'], operation: ['get'] } },
+  displayOptions: { show: { resource: ['ledger'], operation: ['get', 'getAll'] } },
   options: [
     {
       displayName: 'Two-Factor Password (OTP)',
@@ -1755,17 +1764,55 @@ export class KrakenExchange implements INodeType {
       type: 'string',
       typeOptions: { password: true },
       default: '',
-      description: 'One-time password, required only if the API key has 2FA enabled. Overrides the OTP in the credentials.',
+      description: 'One-time password, required if the API key has 2FA enabled. Overrides any OTP stored in the credentials.',
+    },
+    {
+      displayName: 'Split Into Items',
+      name: 'splitIntoItems',
+      type: 'boolean',
+      default: true,
+      description: 'Whether to output one item per ledger entry (with its ID in "ledgerId") instead of the raw keyed object',
     },
   ],
+},,
+{
+  displayName: 'Asset',
+  name: 'asset',
+  type: 'string',
+  required: true,
+  default: '',
+  placeholder: 'XBT',
+  description: 'Asset being deposited, for example XBT, ETH or USD. Kraken accepts both short (XBT) and extended (XXBT) asset names.',
+  displayOptions: { show: { resource: ['deposit'], operation: ['getMethods'] } },
 },
 {
-  displayName: 'Split Into Items',
-  name: 'splitIntoItems',
-  type: 'boolean',
-  default: true,
-  description: 'Whether to output each ledger entry as a separate item. If disabled, a single item containing all entries is returned.',
-  displayOptions: { show: { resource: ['ledger'], operation: ['getAll', 'get'] } },
+  displayName: 'Additional Fields',
+  name: 'additionalFields',
+  type: 'collection',
+  placeholder: 'Add Field',
+  default: {},
+  displayOptions: { show: { resource: ['deposit'], operation: ['getMethods'] } },
+  options: [
+    {
+      displayName: 'Asset Class',
+      name: 'aclass',
+      type: 'options',
+      options: [
+        { name: 'Currency', value: 'currency' },
+        { name: 'Tokenized Asset', value: 'tokenized_asset' },
+      ],
+      default: 'currency',
+      description: 'Asset class of the asset being deposited',
+    },
+    {
+      displayName: 'Two-Factor Password (OTP)',
+      name: 'otp',
+      type: 'string',
+      typeOptions: { password: true },
+      default: '',
+      description: 'Required if two-factor authentication is enabled on the API key',
+    },
+  ],
 },
 {
   displayName: 'Asset',
@@ -1774,20 +1821,8 @@ export class KrakenExchange implements INodeType {
   required: true,
   default: '',
   placeholder: 'XBT',
-  description: 'Asset being deposited, withdrawn or transferred (Kraken asset code or altname, e.g. XBT, ETH, USD)',
-  displayOptions: {
-    show: {
-      resource: ['funding'],
-      operation: [
-        'getDepositMethods',
-        'getDepositAddresses',
-        'getWithdrawInfo',
-        'createWithdrawal',
-        'cancelWithdrawal',
-        'walletTransfer',
-      ],
-    },
-  },
+  description: 'Asset to get deposit addresses for, for example XBT or ETH',
+  displayOptions: { show: { resource: ['deposit'], operation: ['getAddresses'] } },
 },
 {
   displayName: 'Method',
@@ -1796,26 +1831,151 @@ export class KrakenExchange implements INodeType {
   required: true,
   default: '',
   placeholder: 'Bitcoin',
-  description: 'Name of the deposit method as returned by the Get Deposit Methods operation',
+  description: 'Name of the deposit method, as returned by the "Get Methods" operation (e.g. Bitcoin, Bitcoin Lightning, Ether (Hex))',
+  displayOptions: { show: { resource: ['deposit'], operation: ['getAddresses'] } },
+},
+{
+  displayName: 'Additional Fields',
+  name: 'additionalFields',
+  type: 'collection',
+  placeholder: 'Add Field',
+  default: {},
+  displayOptions: { show: { resource: ['deposit'], operation: ['getAddresses'] } },
+  options: [
+    {
+      displayName: 'Amount',
+      name: 'amount',
+      type: 'string',
+      default: '',
+      placeholder: '0.001',
+      description: 'Amount to deposit. Required for Bitcoin Lightning deposit invoices. Sent as a string to preserve precision.',
+    },
+    {
+      displayName: 'Generate New Address',
+      name: 'new',
+      type: 'boolean',
+      default: false,
+      description: 'Whether to generate a new deposit address instead of returning existing ones',
+    },
+    {
+      displayName: 'Two-Factor Password (OTP)',
+      name: 'otp',
+      type: 'string',
+      typeOptions: { password: true },
+      default: '',
+      description: 'Required if two-factor authentication is enabled on the API key',
+    },
+  ],
+},
+{
+  displayName: 'Return All',
+  name: 'returnAll',
+  type: 'boolean',
+  default: false,
+  description: 'Whether to return all results or only up to a given limit. Pages are fetched sequentially to keep nonces strictly increasing.',
+  displayOptions: { show: { resource: ['deposit'], operation: ['getAll'] } },
+},
+{
+  displayName: 'Limit',
+  name: 'limit',
+  type: 'number',
+  typeOptions: { minValue: 1 },
+  default: 50,
+  description: 'Max number of results to return',
+  displayOptions: { show: { resource: ['deposit'], operation: ['getAll'], returnAll: [false] } },
+},
+{
+  displayName: 'Filters',
+  name: 'filters',
+  type: 'collection',
+  placeholder: 'Add Filter',
+  default: {},
+  displayOptions: { show: { resource: ['deposit'], operation: ['getAll'] } },
+  options: [
+    {
+      displayName: 'Asset',
+      name: 'asset',
+      type: 'string',
+      default: '',
+      placeholder: 'XBT',
+      description: 'Filter by asset being deposited',
+    },
+    {
+      displayName: 'Asset Class',
+      name: 'aclass',
+      type: 'options',
+      options: [
+        { name: 'Currency', value: 'currency' },
+        { name: 'Tokenized Asset', value: 'tokenized_asset' },
+      ],
+      default: 'currency',
+      description: 'Filter by asset class',
+    },
+    {
+      displayName: 'Cursor',
+      name: 'cursor',
+      type: 'string',
+      default: '',
+      description: 'Cursor returned as "nextCursor" on the last item of a previous page. Ignored when Return All is enabled.',
+    },
+    {
+      displayName: 'End',
+      name: 'end',
+      type: 'dateTime',
+      default: '',
+      description: 'End of the time window (exclusive). Converted to a Unix timestamp.',
+    },
+    {
+      displayName: 'Method',
+      name: 'method',
+      type: 'string',
+      default: '',
+      placeholder: 'Bitcoin',
+      description: 'Filter by deposit method name',
+    },
+    {
+      displayName: 'Start',
+      name: 'start',
+      type: 'dateTime',
+      default: '',
+      description: 'Start of the time window (inclusive). Converted to a Unix timestamp.',
+    },
+    {
+      displayName: 'Two-Factor Password (OTP)',
+      name: 'otp',
+      type: 'string',
+      typeOptions: { password: true },
+      default: '',
+      description: 'Required if two-factor authentication is enabled on the API key',
+    },
+  ],
+},
+{
+  displayName: 'Asset',
+  name: 'asset',
+  type: 'string',
+  required: true,
+  default: '',
+  placeholder: 'XBT',
+  description: 'Asset being withdrawn or transferred (e.g. XBT, ETH, USDT, ZUSD). Kraken accepts both alternate names (XBT) and full names (XXBT).',
   displayOptions: {
     show: {
-      resource: ['funding'],
-      operation: ['getDepositAddresses'],
+      resource: ['withdrawal'],
+      operation: ['getMethods', 'getInfo', 'create', 'delete', 'transferToFutures'],
     },
   },
 },
 {
   displayName: 'Withdrawal Key',
-  name: 'key',
+  name: 'withdrawKey',
   type: 'string',
   required: true,
   default: '',
-  placeholder: 'my-btc-wallet',
-  description: 'Withdrawal key name (the address description) as configured in your Kraken account. This is NOT the raw address.',
+  description: 'Name of the withdrawal key/address as configured in your Kraken account',
   displayOptions: {
     show: {
-      resource: ['funding'],
-      operation: ['getWithdrawInfo', 'createWithdrawal'],
+      resource: ['withdrawal'],
+      operation: ['getInfo', 'create'],
     },
   },
 },
@@ -1825,12 +1985,12 @@ export class KrakenExchange implements INodeType {
   type: 'string',
   required: true,
   default: '',
-  placeholder: '0.725',
-  description: 'Amount of the asset (entered as a string to preserve decimal precision)',
+  placeholder: '0.01',
+  description: 'Amount to withdraw or transfer. Provided as a string to preserve decimal precision.',
   displayOptions: {
     show: {
-      resource: ['funding'],
-      operation: ['getWithdrawInfo', 'createWithdrawal', 'walletTransfer'],
+      resource: ['withdrawal'],
+      operation: ['getInfo', 'create', 'transferToFutures'],
     },
   },
 },
@@ -1840,70 +2000,11 @@ export class KrakenExchange implements INodeType {
   type: 'string',
   required: true,
   default: '',
-  placeholder: 'FTQcuak-V6Za8qrWnhzTx67yYHz8Tg',
   description: 'Withdrawal reference ID returned when the withdrawal was created',
   displayOptions: {
     show: {
-      resource: ['funding'],
-      operation: ['cancelWithdrawal'],
-    },
-  },
-},
-{
-  displayName: 'From',
-  name: 'from',
-  type: 'options',
-  required: true,
-  options: [{ name: 'Spot Wallet', value: 'Spot Wallet' }],
-  default: 'Spot Wallet',
-  description: 'Source wallet. Kraken currently only supports transfers from the Spot wallet.',
-  displayOptions: {
-    show: {
-      resource: ['funding'],
-      operation: ['walletTransfer'],
-    },
-  },
-},
-{
-  displayName: 'To',
-  name: 'to',
-  type: 'options',
-  required: true,
-  options: [{ name: 'Futures Wallet', value: 'Futures Wallet' }],
-  default: 'Futures Wallet',
-  description: 'Destination wallet. Kraken currently only supports transfers to the Futures wallet.',
-  displayOptions: {
-    show: {
-      resource: ['funding'],
-      operation: ['walletTransfer'],
-    },
-  },
-},
-{
-  displayName: 'Return All',
-  name: 'returnAll',
-  type: 'boolean',
-  default: false,
-  description: 'Whether to return all results by following the pagination cursor, or only up to a given limit',
-  displayOptions: {
-    show: {
-      resource: ['funding'],
-      operation: ['getDepositStatus', 'getWithdrawStatus'],
-    },
-  },
-},
-{
-  displayName: 'Limit',
-  name: 'limit',
-  type: 'number',
-  typeOptions: { minValue: 1 },
-  default: 50,
-  description: 'Max number of results to return',
-  displayOptions: {
-    show: {
-      resource: ['funding'],
-      operation: ['getDepositStatus', 'getWithdrawStatus'],
-      returnAll: [false],
+      resource: ['withdrawal'],
+      operation: ['delete'],
     },
   },
 },
@@ -1915,8 +2016,8 @@ export class KrakenExchange implements INodeType {
   default: {},
   displayOptions: {
     show: {
-      resource: ['funding'],
-      operation: ['getDepositMethods'],
+      resource: ['withdrawal'],
+      operation: ['getMethods'],
     },
   },
   options: [
@@ -1925,150 +2026,27 @@ export class KrakenExchange implements INodeType {
       name: 'aclass',
       type: 'string',
       default: 'currency',
-      description: 'Asset class of the asset (e.g. currency, tokenized_asset)',
-    },
-  ],
-},
-{
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
-  type: 'collection',
-  placeholder: 'Add Field',
-  default: {},
-  displayOptions: {
-    show: {
-      resource: ['funding'],
-      operation: ['getDepositAddresses'],
-    },
-  },
-  options: [
-    {
-      displayName: 'Amount',
-      name: 'amount',
-      type: 'string',
-      default: '',
-      description: 'Amount to deposit. Required for some methods such as Bitcoin Lightning.',
-    },
-    {
-      displayName: 'Generate New Address',
-      name: 'generateNew',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to generate a new deposit address instead of returning existing ones',
-    },
-  ],
-},
-{
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
-  type: 'collection',
-  placeholder: 'Add Field',
-  default: {},
-  displayOptions: {
-    show: {
-      resource: ['funding'],
-      operation: ['getDepositStatus', 'getWithdrawStatus'],
-    },
-  },
-  options: [
-    {
-      displayName: 'Asset',
-      name: 'asset',
-      type: 'string',
-      default: '',
-      placeholder: 'XBT',
-      description: 'Filter by asset',
-    },
-    {
-      displayName: 'Asset Class',
-      name: 'aclass',
-      type: 'string',
-      default: '',
-      placeholder: 'currency',
-      description: 'Filter by asset class (e.g. currency, tokenized_asset)',
-    },
-    {
-      displayName: 'Cursor',
-      name: 'cursor',
-      type: 'string',
-      default: '',
-      description: 'Pagination cursor returned by a previous request (next_cursor). Leave empty to start from the most recent entries.',
-    },
-    {
-      displayName: 'End',
-      name: 'end',
-      type: 'string',
-      default: '',
-      placeholder: '1700000000 or 2024-01-31T23:59:59Z',
-      description: 'End of the time range: Unix timestamp (seconds) or ISO 8601 date',
-    },
-    {
-      displayName: 'Method',
-      name: 'method',
-      type: 'string',
-      default: '',
-      placeholder: 'Bitcoin',
-      description: 'Filter by funding method name',
-    },
-    {
-      displayName: 'Start',
-      name: 'start',
-      type: 'string',
-      default: '',
-      placeholder: '1690000000 or 2024-01-01T00:00:00Z',
-      description: 'Start of the time range: Unix timestamp (seconds) or ISO 8601 date',
-    },
-  ],
-},
-{
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
-  type: 'collection',
-  placeholder: 'Add Field',
-  default: {},
-  displayOptions: {
-    show: {
-      resource: ['funding'],
-      operation: ['getWithdrawMethods'],
-    },
-  },
-  options: [
-    {
-      displayName: 'Asset',
-      name: 'asset',
-      type: 'string',
-      default: '',
-      placeholder: 'XBT',
-      description: 'Filter methods for a specific asset',
-    },
-    {
-      displayName: 'Asset Class',
-      name: 'aclass',
-      type: 'string',
-      default: '',
-      placeholder: 'currency',
-      description: 'Filter by asset class (e.g. currency, tokenized_asset)',
+      description: 'Asset class (usually "currency")',
     },
     {
       displayName: 'Network',
       name: 'network',
       type: 'string',
       default: '',
-      placeholder: 'Ethereum',
-      description: 'Filter methods for a specific network',
+      description: 'Filter methods for a specific blockchain network',
     },
   ],
 },
 {
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
+  displayName: 'Filters',
+  name: 'addressFilters',
   type: 'collection',
-  placeholder: 'Add Field',
+  placeholder: 'Add Filter',
   default: {},
   displayOptions: {
     show: {
-      resource: ['funding'],
-      operation: ['getWithdrawAddresses'],
+      resource: ['withdrawal'],
+      operation: ['getAddresses'],
     },
   },
   options: [
@@ -2077,27 +2055,24 @@ export class KrakenExchange implements INodeType {
       name: 'asset',
       type: 'string',
       default: '',
-      placeholder: 'XBT',
       description: 'Filter addresses for a specific asset',
     },
     {
       displayName: 'Asset Class',
       name: 'aclass',
       type: 'string',
-      default: '',
-      placeholder: 'currency',
-      description: 'Filter by asset class (e.g. currency, tokenized_asset)',
+      default: 'currency',
+      description: 'Asset class (usually "currency")',
     },
     {
       displayName: 'Method',
       name: 'method',
       type: 'string',
       default: '',
-      placeholder: 'Bitcoin',
       description: 'Filter addresses for a specific withdrawal method',
     },
     {
-      displayName: 'Withdrawal Key',
+      displayName: 'Key',
       name: 'key',
       type: 'string',
       default: '',
@@ -2108,36 +2083,121 @@ export class KrakenExchange implements INodeType {
       name: 'verified',
       type: 'boolean',
       default: true,
-      description: 'Whether to return only verified addresses (true) or only unverified addresses (false)',
+      description: 'Whether to return only verified (true) or only unverified (false) addresses',
     },
   ],
 },
 {
   displayName: 'Additional Fields',
-  name: 'additionalFields',
+  name: 'createFields',
   type: 'collection',
   placeholder: 'Add Field',
   default: {},
   displayOptions: {
     show: {
-      resource: ['funding'],
-      operation: ['createWithdrawal'],
+      resource: ['withdrawal'],
+      operation: ['create'],
     },
   },
   options: [
+    {
+      displayName: 'Asset Class',
+      name: 'aclass',
+      type: 'string',
+      default: 'currency',
+      description: 'Asset class (usually "currency")',
+    },
     {
       displayName: 'Address',
       name: 'address',
       type: 'string',
       default: '',
-      description: 'Optional crypto address used to confirm that it matches the address stored for the withdrawal key',
+      description: 'Optional crypto address used to confirm it matches the address stored under the withdrawal key',
     },
     {
       displayName: 'Max Fee',
-      name: 'maxFee',
+      name: 'max_fee',
       type: 'string',
       default: '',
-      description: 'Maximum fee you are willing to pay. The withdrawal fails if the fee exceeds this value.',
+      description: 'Withdrawal fails if the fee exceeds this value (string, preserved precision)',
+    },
+  ],
+},
+{
+  displayName: 'Return All',
+  name: 'returnAll',
+  type: 'boolean',
+  default: false,
+  description: 'Whether to return all results by following the pagination cursor or only up to a given limit',
+  displayOptions: {
+    show: {
+      resource: ['withdrawal'],
+      operation: ['getAll'],
+    },
+  },
+},
+{
+  displayName: 'Limit',
+  name: 'limit',
+  type: 'number',
+  typeOptions: { minValue: 1 },
+  default: 50,
+  description: 'Max number of results to return',
+  displayOptions: {
+    show: {
+      resource: ['withdrawal'],
+      operation: ['getAll'],
+      returnAll: [false],
+    },
+  },
+},
+{
+  displayName: 'Filters',
+  name: 'statusFilters',
+  type: 'collection',
+  placeholder: 'Add Filter',
+  default: {},
+  displayOptions: {
+    show: {
+      resource: ['withdrawal'],
+      operation: ['getAll'],
+    },
+  },
+  options: [
+    {
+      displayName: 'Asset',
+      name: 'asset',
+      type: 'string',
+      default: '',
+      description: 'Filter by asset (e.g. XBT)',
+    },
+    {
+      displayName: 'Asset Class',
+      name: 'aclass',
+      type: 'string',
+      default: 'currency',
+      description: 'Asset class (usually "currency")',
+    },
+    {
+      displayName: 'Method',
+      name: 'method',
+      type: 'string',
+      default: '',
+      description: 'Filter by withdrawal method name',
+    },
+    {
+      displayName: 'Start',
+      name: 'start',
+      type: 'dateTime',
+      default: '',
+      description: 'Return withdrawals from this time onwards',
+    },
+    {
+      displayName: 'End',
+      name: 'end',
+      type: 'dateTime',
+      default: '',
+      description: 'Return withdrawals up to this time',
     },
   ],
 },
@@ -2147,126 +2207,22 @@ export class KrakenExchange implements INodeType {
   type: 'string',
   typeOptions: { password: true },
   default: '',
-  description: 'One-time password, required only if two-factor authentication is enabled on the API key',
+  description: 'Required only if the API key has two-factor authentication enabled. Overrides any OTP set in the credentials.',
   displayOptions: {
     show: {
-      resource: ['funding'],
-      operation: [
-        'getDepositMethods',
-        'getDepositAddresses',
-        'getDepositStatus',
-        'getWithdrawMethods',
-        'getWithdrawAddresses',
-        'getWithdrawInfo',
-        'createWithdrawal',
-        'getWithdrawStatus',
-        'cancelWithdrawal',
-        'walletTransfer',
-      ],
+      resource: ['withdrawal'],
+      operation: ['getMethods', 'getAddresses', 'getInfo', 'create', 'getAll', 'delete', 'transferToFutures'],
     },
   },
 },
 {
-  displayName: 'Return All',
-  name: 'returnAll',
-  type: 'boolean',
-  default: false,
-  description: 'Whether to return all results or only up to a given limit',
-  displayOptions: { show: { resource: ['earn'], operation: ['getAll'] } },
-},
-{
-  displayName: 'Limit',
-  name: 'limit',
-  type: 'number',
-  typeOptions: { minValue: 1 },
-  default: 50,
-  description: 'Max number of results to return',
-  displayOptions: { show: { resource: ['earn'], operation: ['getAll'], returnAll: [false] } },
-},
-{
-  displayName: 'Filters',
-  name: 'filters',
-  type: 'collection',
-  placeholder: 'Add Filter',
-  default: {},
-  displayOptions: { show: { resource: ['earn'], operation: ['getAll'] } },
-  options: [
-    {
-      displayName: 'Ascending',
-      name: 'ascending',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to sort the strategies in ascending order',
-    },
-    {
-      displayName: 'Asset',
-      name: 'asset',
-      type: 'string',
-      default: '',
-      placeholder: 'DOT',
-      description: 'Return only strategies for this asset. Kraken asset codes are used, for example XBT instead of BTC.',
-    },
-    {
-      displayName: 'Cursor',
-      name: 'cursor',
-      type: 'string',
-      default: '',
-      description: 'Pagination cursor returned as "next_cursor" by a previous request',
-    },
-    {
-      displayName: 'Lock Type',
-      name: 'lockType',
-      type: 'multiOptions',
-      options: [
-        { name: 'Bonded', value: 'bonded' },
-        { name: 'Flex', value: 'flex' },
-        { name: 'Instant', value: 'instant' },
-        { name: 'Timed', value: 'timed' },
-      ],
-      default: [],
-      description: 'Return only strategies with these lock types',
-    },
-  ],
-},
-{
-  displayName: 'Options',
-  name: 'allocationOptions',
-  type: 'collection',
-  placeholder: 'Add Option',
-  default: {},
-  displayOptions: { show: { resource: ['earn'], operation: ['getAllocations'] } },
-  options: [
-    {
-      displayName: 'Ascending',
-      name: 'ascending',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to sort the allocations in ascending order',
-    },
-    {
-      displayName: 'Converted Asset',
-      name: 'convertedAsset',
-      type: 'string',
-      default: 'USD',
-      description: 'Asset that allocation and reward values are converted to, for example USD or EUR',
-    },
-    {
-      displayName: 'Hide Zero Allocations',
-      name: 'hideZeroAllocations',
-      type: 'boolean',
-      default: false,
-      description: 'Whether to omit strategies that have a zero allocation',
-    },
-  ],
-},
-{
   displayName: 'Strategy ID',
-  name: 'strategyId',
+  name: 'earnStrategyId',
   type: 'string',
   required: true,
   default: '',
   placeholder: 'ESRFUO3-Q62XD-WIOIL7',
-  description: 'ID of the earn strategy. You can get it from the Get Many Strategies operation.',
+  description: 'The unique ID of the earn strategy. Use "Get Many Strategies" to find available strategy IDs.',
   displayOptions: {
     show: {
       resource: ['earn'],
@@ -2276,205 +2232,194 @@ export class KrakenExchange implements INodeType {
 },
 {
   displayName: 'Amount',
-  name: 'amount',
+  name: 'earnAmount',
   type: 'string',
   required: true,
   default: '',
   placeholder: '10.5',
-  description: 'Amount of the asset to allocate or deallocate. Enter it as a decimal string to preserve precision.',
-  displayOptions: { show: { resource: ['earn'], operation: ['create', 'delete'] } },
-},
-{
-  displayName: 'Two-Factor Password (OTP)',
-  name: 'otp',
-  type: 'string',
-  typeOptions: { password: true },
-  default: '',
-  description: 'One-time password. Required only if 2FA is enabled on the API key. Leave this empty to use the OTP stored in the credentials, if any.',
+  description: 'The amount of the asset to allocate to the strategy. Sent as a string to preserve precision.',
   displayOptions: {
     show: {
       resource: ['earn'],
-      operation: ['getAll', 'getAllocations', 'create', 'getAllocateStatus', 'delete', 'getDeallocateStatus'],
+      operation: ['create'],
     },
   },
 },
 {
-  displayName: 'Report Type',
-  name: 'report',
-  type: 'options',
-  required: true,
-  displayOptions: { show: { resource: ['export'], operation: ['create'] } },
-  options: [
-    { name: 'Trades', value: 'trades', description: 'Export trade history' },
-    { name: 'Ledgers', value: 'ledgers', description: 'Export ledger entries' },
-  ],
-  default: 'trades',
-  description: 'Type of data to export',
-},
-{
-  displayName: 'Description',
-  name: 'description',
+  displayName: 'Amount',
+  name: 'earnAmount',
   type: 'string',
   required: true,
-  displayOptions: { show: { resource: ['export'], operation: ['create'] } },
   default: '',
-  placeholder: 'Q1 2024 accounting export',
-  description: 'Description (name) of the export report',
-},
-{
-  displayName: 'Format',
-  name: 'format',
-  type: 'options',
-  displayOptions: { show: { resource: ['export'], operation: ['create'] } },
-  options: [
-    { name: 'CSV', value: 'CSV' },
-    { name: 'TSV', value: 'TSV' },
-  ],
-  default: 'CSV',
-  description: 'File format of the export',
-},
-{
-  displayName: 'Additional Fields',
-  name: 'additionalFields',
-  type: 'collection',
-  placeholder: 'Add Field',
-  displayOptions: { show: { resource: ['export'], operation: ['create'] } },
-  default: {},
-  options: [
-    {
-      displayName: 'Fields',
-      name: 'fields',
-      type: 'string',
-      default: 'all',
-      description: 'Comma-delimited list of fields to include. Trades: ordertxid, time, ordertype, price, cost, fee, vol, margin, misc, ledgers. Ledgers: refid, time, type, aclass, asset, amount, fee, balance. Use "all" for every field.',
+  placeholder: '10.5',
+  description: 'The amount of the asset to deallocate from the strategy. Sent as a string to preserve precision.',
+  displayOptions: {
+    show: {
+      resource: ['earn'],
+      operation: ['delete'],
     },
-    {
-      displayName: 'Start Time',
-      name: 'starttm',
-      type: 'dateTime',
-      default: '',
-      description: 'Only include data from this time onward (converted to a UNIX timestamp)',
-    },
-    {
-      displayName: 'End Time',
-      name: 'endtm',
-      type: 'dateTime',
-      default: '',
-      description: 'Only include data up to this time (converted to a UNIX timestamp). Defaults to now.',
-    },
-  ],
-},
-{
-  displayName: 'Report Type',
-  name: 'report',
-  type: 'options',
-  required: true,
-  displayOptions: { show: { resource: ['export'], operation: ['getAll'] } },
-  options: [
-    { name: 'Trades', value: 'trades' },
-    { name: 'Ledgers', value: 'ledgers' },
-  ],
-  default: 'trades',
-  description: 'Type of export reports to list',
+  },
 },
 {
   displayName: 'Return All',
-  name: 'returnAll',
+  name: 'earnReturnAll',
   type: 'boolean',
-  displayOptions: { show: { resource: ['export'], operation: ['getAll'] } },
   default: false,
-  description: 'Whether to return all results or only up to a given limit',
+  description: 'Whether to return all results or only up to a given limit (follows the cursor automatically)',
+  displayOptions: {
+    show: {
+      resource: ['earn'],
+      operation: ['getAllStrategies'],
+    },
+  },
 },
 {
   displayName: 'Limit',
-  name: 'limit',
+  name: 'earnLimit',
   type: 'number',
   typeOptions: { minValue: 1 },
-  displayOptions: { show: { resource: ['export'], operation: ['getAll'], returnAll: [false] } },
   default: 50,
   description: 'Max number of results to return',
+  displayOptions: {
+    show: {
+      resource: ['earn'],
+      operation: ['getAllStrategies'],
+      earnReturnAll: [false],
+    },
+  },
 },
 {
   displayName: 'Filters',
-  name: 'filters',
+  name: 'earnStrategyFilters',
   type: 'collection',
   placeholder: 'Add Filter',
-  displayOptions: { show: { resource: ['export'], operation: ['getAll'] } },
   default: {},
+  displayOptions: {
+    show: {
+      resource: ['earn'],
+      operation: ['getAllStrategies'],
+    },
+  },
   options: [
     {
-      displayName: 'Status',
-      name: 'status',
+      displayName: 'Ascending',
+      name: 'ascending',
+      type: 'boolean',
+      default: false,
+      description: 'Whether to sort results in ascending order',
+    },
+    {
+      displayName: 'Asset',
+      name: 'asset',
+      type: 'string',
+      default: '',
+      placeholder: 'DOT',
+      description: 'Filter strategies by asset (e.g. DOT, ETH, XBT)',
+    },
+    {
+      displayName: 'Cursor',
+      name: 'cursor',
+      type: 'string',
+      default: '',
+      description: 'Pagination cursor to start from (only used when Return All is disabled)',
+    },
+    {
+      displayName: 'Lock Type',
+      name: 'lock_type',
       type: 'multiOptions',
-      options: [
-        { name: 'Queued', value: 'Queued' },
-        { name: 'Processing', value: 'Processing' },
-        { name: 'Processed', value: 'Processed' },
-      ],
       default: [],
-      description: 'Only return exports with these statuses (filtered client-side)',
+      description: 'Filter strategies by lock type',
+      options: [
+        { name: 'Bonded', value: 'bonded' },
+        { name: 'Flex', value: 'flex' },
+        { name: 'Instant', value: 'instant' },
+        { name: 'Timed', value: 'timed' },
+      ],
     },
   ],
 },
 {
-  displayName: 'Export ID',
-  name: 'id',
-  type: 'string',
-  required: true,
-  displayOptions: { show: { resource: ['export'], operation: ['get'] } },
-  default: '',
-  placeholder: 'TCJA',
-  description: 'ID of the processed export report to download',
-},
-{
-  displayName: 'Put Output File in Field',
-  name: 'binaryPropertyName',
-  type: 'string',
-  required: true,
-  displayOptions: { show: { resource: ['export'], operation: ['get'] } },
-  default: 'data',
-  description: 'Name of the binary property to write the ZIP file to',
-},
-{
-  displayName: 'File Name',
-  name: 'fileName',
-  type: 'string',
-  displayOptions: { show: { resource: ['export'], operation: ['get'] } },
-  default: '',
-  placeholder: 'kraken-export.zip',
-  description: 'File name for the downloaded ZIP. Defaults to kraken-export-{ID}.zip.',
-},
-{
-  displayName: 'Export ID',
-  name: 'id',
-  type: 'string',
-  required: true,
-  displayOptions: { show: { resource: ['export'], operation: ['delete'] } },
-  default: '',
-  placeholder: 'TCJA',
-  description: 'ID of the export report to cancel or delete',
-},
-{
-  displayName: 'Type',
-  name: 'type',
+  displayName: 'Output Mode',
+  name: 'earnAllocationsOutput',
   type: 'options',
-  required: true,
-  displayOptions: { show: { resource: ['export'], operation: ['delete'] } },
+  default: 'summary',
+  description: 'How to output the allocations response',
   options: [
-    { name: 'Cancel', value: 'cancel', description: 'Cancel an export that is still queued or processing' },
-    { name: 'Delete', value: 'delete', description: 'Delete an export that has already been processed' },
+    {
+      name: 'Summary (Single Item)',
+      value: 'summary',
+      description: 'Return the full response including totals as one item',
+    },
+    {
+      name: 'Split Into Items',
+      value: 'split',
+      description: 'Return one item per allocation',
+    },
   ],
-  default: 'delete',
-  description: 'Whether to cancel a queued export or delete a processed one',
+  displayOptions: {
+    show: {
+      resource: ['earn'],
+      operation: ['getAllAllocations'],
+    },
+  },
+},
+{
+  displayName: 'Filters',
+  name: 'earnAllocationFilters',
+  type: 'collection',
+  placeholder: 'Add Filter',
+  default: {},
+  displayOptions: {
+    show: {
+      resource: ['earn'],
+      operation: ['getAllAllocations'],
+    },
+  },
+  options: [
+    {
+      displayName: 'Ascending',
+      name: 'ascending',
+      type: 'boolean',
+      default: false,
+      description: 'Whether to sort results in ascending order',
+    },
+    {
+      displayName: 'Converted Asset',
+      name: 'converted_asset',
+      type: 'string',
+      default: '',
+      placeholder: 'USD',
+      description: 'Currency to express total allocated and rewarded values in (defaults to USD)',
+    },
+    {
+      displayName: 'Hide Zero Allocations',
+      name: 'hide_zero_allocations',
+      type: 'boolean',
+      default: false,
+      description: 'Whether to hide strategies with zero allocations',
+    },
+  ],
 },
 {
   displayName: 'Two-Factor Password (OTP)',
-  name: 'exportOtp',
+  name: 'earnOtp',
   type: 'string',
   typeOptions: { password: true },
-  displayOptions: { show: { resource: ['export'], operation: ['create', 'getAll', 'get', 'delete'] } },
   default: '',
-  description: 'One-time password, required only if 2FA is enabled on the API key. Overrides any OTP stored in the credentials.',
+  description: 'Required only if the API key has two-factor authentication enabled. Overrides any OTP set on the credential.',
+  displayOptions: {
+    show: {
+      resource: ['earn'],
+      operation: [
+        'getAllStrategies',
+        'getAllAllocations',
+        'create',
+        'getAllocateStatus',
+        'delete',
+        'getDeallocateStatus',
+      ],
+    },
+  },
 },
     ],
   };
@@ -2494,12 +2439,12 @@ export class KrakenExchange implements INodeType {
         return [await executeAccountOperations.call(this, items)];
       case 'ledger':
         return [await executeLedgerOperations.call(this, items)];
-      case 'funding':
-        return [await executeFundingOperations.call(this, items)];
+      case 'deposit':
+        return [await executeDepositOperations.call(this, items)];
+      case 'withdrawal':
+        return [await executeWithdrawalOperations.call(this, items)];
       case 'earn':
         return [await executeEarnOperations.call(this, items)];
-      case 'export':
-        return [await executeExportOperations.call(this, items)];
       default:
         throw new NodeOperationError(this.getNode(), `The resource "${resource}" is not supported`);
     }
@@ -2512,340 +2457,317 @@ export class KrakenExchange implements INodeType {
 
 const KRAKEN_MARKET_DEFAULT_BASE_URL = 'https://api.kraken.com/0';
 
-function krakenMarketNormalizePairList(value: string): string {
-  return String(value || '')
-    .split(',')
-    .map((p: string) => p.replace(/\s+/g, '').toUpperCase())
-    .filter((p: string) => p.length > 0)
-    .join(',');
+function krakenMarketNormalizeBaseUrl(url: string): string {
+  let normalized = (url || KRAKEN_MARKET_DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
+  if (!/\/0$/.test(normalized)) {
+    normalized = normalized + '/0';
+  }
+  return normalized;
 }
 
-function krakenMarketNormalizeList(value: string): string {
-  return String(value || '')
-    .split(',')
-    .map((p: string) => p.trim())
-    .filter((p: string) => p.length > 0)
-    .join(',');
-}
-
-function krakenMarketCleanQs(qs: Record<string, any>): Record<string, any> {
-  const cleaned: Record<string, any> = {};
-  for (const key of Object.keys(qs)) {
-    const value = qs[key];
+function krakenMarketBuildQuery(fields: Record<string, any>): Record<string, any> {
+  const qs: Record<string, any> = {};
+  for (const key of Object.keys(fields)) {
+    const value: any = fields[key];
     if (value === undefined || value === null) continue;
     if (typeof value === 'string' && value.trim() === '') continue;
-    cleaned[key] = value;
+    qs[key] = typeof value === 'string' ? value.trim() : value;
   }
-  return cleaned;
+  return qs;
 }
 
-function krakenMarketToNumber(value: any): number | null {
-  if (value === undefined || value === null || value === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
-function krakenMarketPairKeys(result: any): string[] {
-  if (!result || typeof result !== 'object') return [];
-  return Object.keys(result).filter((k: string) => k !== 'last');
-}
-
-function krakenMarketSimplifyTicker(result: any): any[] {
-  const out: any[] = [];
-  for (const pair of krakenMarketPairKeys(result)) {
-    const t: any = result[pair] || {};
-    out.push({
-      pair,
-      ask: krakenMarketToNumber(t.a?.[0]),
-      askWholeLotVolume: krakenMarketToNumber(t.a?.[1]),
-      askLotVolume: krakenMarketToNumber(t.a?.[2]),
-      bid: krakenMarketToNumber(t.b?.[0]),
-      bidWholeLotVolume: krakenMarketToNumber(t.b?.[1]),
-      bidLotVolume: krakenMarketToNumber(t.b?.[2]),
-      lastPrice: krakenMarketToNumber(t.c?.[0]),
-      lastVolume: krakenMarketToNumber(t.c?.[1]),
-      volumeToday: krakenMarketToNumber(t.v?.[0]),
-      volume24h: krakenMarketToNumber(t.v?.[1]),
-      vwapToday: krakenMarketToNumber(t.p?.[0]),
-      vwap24h: krakenMarketToNumber(t.p?.[1]),
-      tradesToday: krakenMarketToNumber(t.t?.[0]),
-      trades24h: krakenMarketToNumber(t.t?.[1]),
-      lowToday: krakenMarketToNumber(t.l?.[0]),
-      low24h: krakenMarketToNumber(t.l?.[1]),
-      highToday: krakenMarketToNumber(t.h?.[0]),
-      high24h: krakenMarketToNumber(t.h?.[1]),
-      open: krakenMarketToNumber(t.o),
-    });
-  }
-  return out;
-}
-
-function krakenMarketSimplifyOhlc(result: any): any[] {
-  const out: any[] = [];
-  const last = result?.last;
-  for (const pair of krakenMarketPairKeys(result)) {
-    const rows: any[] = Array.isArray(result[pair]) ? result[pair] : [];
-    for (const row of rows) {
-      const time = krakenMarketToNumber(row[0]);
-      out.push({
-        pair,
-        time,
-        datetime: time !== null ? new Date(time * 1000).toISOString() : null,
-        open: krakenMarketToNumber(row[1]),
-        high: krakenMarketToNumber(row[2]),
-        low: krakenMarketToNumber(row[3]),
-        close: krakenMarketToNumber(row[4]),
-        vwap: krakenMarketToNumber(row[5]),
-        volume: krakenMarketToNumber(row[6]),
-        count: krakenMarketToNumber(row[7]),
-        last,
-      });
-    }
-  }
-  return out;
-}
-
-function krakenMarketSimplifyOrderBook(result: any): any[] {
-  const out: any[] = [];
-  const mapLevel = (level: any[]): any => ({
-    price: krakenMarketToNumber(level[0]),
-    volume: krakenMarketToNumber(level[1]),
-    timestamp: krakenMarketToNumber(level[2]),
-  });
-  for (const pair of krakenMarketPairKeys(result)) {
-    const book: any = result[pair] || {};
-    const asks: any[] = Array.isArray(book.asks) ? book.asks.map(mapLevel) : [];
-    const bids: any[] = Array.isArray(book.bids) ? book.bids.map(mapLevel) : [];
-    const bestAsk = asks.length ? asks[0].price : null;
-    const bestBid = bids.length ? bids[0].price : null;
-    out.push({
-      pair,
-      bestAsk,
-      bestBid,
-      spread: bestAsk !== null && bestBid !== null ? bestAsk - bestBid : null,
-      asks,
-      bids,
-    });
-  }
-  return out;
-}
-
-function krakenMarketSimplifyTrades(result: any): any[] {
-  const out: any[] = [];
-  const last = result?.last;
-  for (const pair of krakenMarketPairKeys(result)) {
-    const rows: any[] = Array.isArray(result[pair]) ? result[pair] : [];
-    for (const row of rows) {
-      const time = krakenMarketToNumber(row[2]);
-      out.push({
-        pair,
-        price: krakenMarketToNumber(row[0]),
-        volume: krakenMarketToNumber(row[1]),
-        time,
-        datetime: time !== null ? new Date(time * 1000).toISOString() : null,
-        side: row[3] === 'b' ? 'buy' : row[3] === 's' ? 'sell' : row[3],
-        orderType: row[4] === 'm' ? 'market' : row[4] === 'l' ? 'limit' : row[4],
-        miscellaneous: row[5],
-        tradeId: row[6],
-        last,
-      });
-    }
-  }
-  return out;
-}
-
-function krakenMarketSimplifySpreads(result: any): any[] {
-  const out: any[] = [];
-  const last = result?.last;
-  for (const pair of krakenMarketPairKeys(result)) {
-    const rows: any[] = Array.isArray(result[pair]) ? result[pair] : [];
-    for (const row of rows) {
-      const time = krakenMarketToNumber(row[0]);
-      const bid = krakenMarketToNumber(row[1]);
-      const ask = krakenMarketToNumber(row[2]);
-      out.push({
-        pair,
-        time,
-        datetime: time !== null ? new Date(time * 1000).toISOString() : null,
-        bid,
-        ask,
-        spread: bid !== null && ask !== null ? ask - bid : null,
-        last,
-      });
-    }
-  }
-  return out;
-}
-
-async function krakenMarketPublicRequest(
+async function krakenMarketRequest(
   this: IExecuteFunctions,
   baseUrl: string,
-  path: string,
+  endpoint: string,
   qs: Record<string, any>,
   itemIndex: number,
 ): Promise<any> {
   const options: any = {
     method: 'GET',
-    url: baseUrl + path,
-    qs: krakenMarketCleanQs(qs),
+    url: baseUrl + endpoint,
+    qs,
     headers: {
       Accept: 'application/json',
       'User-Agent': 'n8n-nodes-kraken-exchange',
     },
     json: true,
   };
-
-  let response: any;
-  try {
-    response = await this.helpers.httpRequest(options) as any;
-  } catch (error: any) {
-    const body: any = error?.response?.body ?? error?.response?.data;
-    let detail = '';
-    if (body && Array.isArray(body.error) && body.error.length > 0) {
-      detail = body.error.join('; ');
-    } else if (typeof body === 'string' && body.length > 0) {
-      detail = body;
-    }
-    const message = detail || error?.message || 'Unknown error';
-    throw new NodeOperationError(this.getNode(), 'Kraken API request failed: ' + message, { itemIndex });
-  }
-
-  if (typeof response === 'string') {
-    try {
-      response = JSON.parse(response) as any;
-    } catch (error: any) {
-      throw new NodeOperationError(this.getNode(), 'Kraken API returned a non-JSON response', { itemIndex });
-    }
-  }
-
-  // Kraken returns HTTP 200 with a non-empty "error" array on failure
+  const response = (await this.helpers.httpRequest(options)) as any;
   if (response && Array.isArray(response.error) && response.error.length > 0) {
-    throw new NodeOperationError(
+    throw new NodeApiError(
       this.getNode(),
-      'Kraken API error: ' + response.error.join('; '),
-      { itemIndex },
+      response as any,
+      { message: 'Kraken API error: ' + response.error.join('; '), itemIndex } as any,
     );
   }
-
-  return response && response.result !== undefined ? response.result : response;
+  if (response && typeof response === 'object' && response.result !== undefined) {
+    return response.result;
+  }
+  return response;
 }
 
-async function executeMarketOperations(
+function krakenMarketPairEntries(result: any): Array<[string, any]> {
+  if (!result || typeof result !== 'object') return [];
+  return Object.keys(result)
+    .filter((key: string) => key !== 'last')
+    .map((key: string) => [key, result[key]] as [string, any]);
+}
+
+function krakenMarketSimplifyTicker(pair: string, t: any): Record<string, any> {
+  return {
+    pair,
+    askPrice: t?.a?.[0],
+    askWholeLotVolume: t?.a?.[1],
+    askLotVolume: t?.a?.[2],
+    bidPrice: t?.b?.[0],
+    bidWholeLotVolume: t?.b?.[1],
+    bidLotVolume: t?.b?.[2],
+    lastTradePrice: t?.c?.[0],
+    lastTradeVolume: t?.c?.[1],
+    volumeToday: t?.v?.[0],
+    volume24h: t?.v?.[1],
+    vwapToday: t?.p?.[0],
+    vwap24h: t?.p?.[1],
+    tradesToday: t?.t?.[0],
+    trades24h: t?.t?.[1],
+    lowToday: t?.l?.[0],
+    low24h: t?.l?.[1],
+    highToday: t?.h?.[0],
+    high24h: t?.h?.[1],
+    open: t?.o,
+  };
+}
+
+function krakenMarketMapCandle(c: any[]): Record<string, any> {
+  return {
+    time: c[0],
+    open: c[1],
+    high: c[2],
+    low: c[3],
+    close: c[4],
+    vwap: c[5],
+    volume: c[6],
+    count: c[7],
+  };
+}
+
+function krakenMarketMapTrade(t: any[]): Record<string, any> {
+  return {
+    price: t[0],
+    volume: t[1],
+    time: t[2],
+    side: t[3] === 'b' ? 'buy' : t[3] === 's' ? 'sell' : t[3],
+    orderType: t[4] === 'm' ? 'market' : t[4] === 'l' ? 'limit' : t[4],
+    miscellaneous: t[5],
+    tradeId: t[6],
+  };
+}
+
+function krakenMarketMapSpread(s: any[]): Record<string, any> {
+  return {
+    time: s[0],
+    bid: s[1],
+    ask: s[2],
+  };
+}
+
+function krakenMarketMapBookLevel(level: any[]): Record<string, any> {
+  return {
+    price: level[0],
+    volume: level[1],
+    timestamp: level[2],
+  };
+}
+
+export async function executeMarketOperations(
   this: IExecuteFunctions,
   items: INodeExecutionData[],
 ): Promise<INodeExecutionData[]> {
   const returnData: INodeExecutionData[] = [];
   const operation = this.getNodeParameter('operation', 0) as string;
 
-  // Market endpoints are public: credentials are optional and only used for a custom base URL.
-  let credentials: any = {};
+  // Market endpoints are public; credentials are optional and only used for a custom base URL.
+  let baseUrl = KRAKEN_MARKET_DEFAULT_BASE_URL;
   try {
-    credentials = (await this.getCredentials('krakenexchangeApi')) as any;
+    const credentials = (await this.getCredentials('krakenexchangeApi')) as any;
+    if (credentials && typeof credentials.baseUrl === 'string' && credentials.baseUrl.trim() !== '') {
+      baseUrl = credentials.baseUrl;
+    }
   } catch (error: any) {
-    credentials = {};
+    // No credentials configured: public endpoints do not require authentication.
   }
-  const baseUrl = String((credentials && credentials.baseUrl) || KRAKEN_MARKET_DEFAULT_BASE_URL).replace(/\/+$/, '');
+  baseUrl = krakenMarketNormalizeBaseUrl(baseUrl);
 
   for (let i = 0; i < items.length; i++) {
     try {
-      let result: any;
+      const outputs: Array<Record<string, any>> = [];
 
       switch (operation) {
         case 'getServerTime': {
-          result = await krakenMarketPublicRequest.call(this, baseUrl, '/public/Time', {}, i);
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/Time', {}, i)) as any;
+          outputs.push(result || {});
           break;
         }
 
         case 'getSystemStatus': {
-          result = await krakenMarketPublicRequest.call(this, baseUrl, '/public/SystemStatus', {}, i);
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/SystemStatus', {}, i)) as any;
+          outputs.push(result || {});
           break;
         }
 
         case 'getAssets': {
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const qs: Record<string, any> = {};
-          if (additionalFields.asset) qs.asset = krakenMarketNormalizePairList(additionalFields.asset);
-          if (additionalFields.aclass) qs.aclass = additionalFields.aclass;
-          result = await krakenMarketPublicRequest.call(this, baseUrl, '/public/Assets', qs, i);
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as Record<string, any>;
+          const qs = krakenMarketBuildQuery({
+            asset: additionalFields.asset,
+            aclass: additionalFields.aclass,
+          });
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/Assets', qs, i)) as any;
+          for (const [asset, info] of krakenMarketPairEntries(result)) {
+            outputs.push({ asset, ...(info || {}) });
+          }
           break;
         }
 
         case 'getAssetPairs': {
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const qs: Record<string, any> = {};
-          if (additionalFields.pair) qs.pair = krakenMarketNormalizePairList(additionalFields.pair);
-          if (additionalFields.info) qs.info = additionalFields.info;
-          if (additionalFields.country_code) qs.country_code = krakenMarketNormalizeList(additionalFields.country_code);
-          result = await krakenMarketPublicRequest.call(this, baseUrl, '/public/AssetPairs', qs, i);
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as Record<string, any>;
+          const qs = krakenMarketBuildQuery({
+            pair: additionalFields.pair,
+            info: additionalFields.info,
+            country_code: additionalFields.country_code,
+          });
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/AssetPairs', qs, i)) as any;
+          for (const [pair, info] of krakenMarketPairEntries(result)) {
+            outputs.push({ pair, ...(info || {}) });
+          }
           break;
         }
 
         case 'getTicker': {
-          const pairs = this.getNodeParameter('pairs', i, '') as string;
           const simplify = this.getNodeParameter('simplify', i, true) as boolean;
-          const qs: Record<string, any> = {};
-          const normalized = krakenMarketNormalizePairList(pairs);
-          if (normalized) qs.pair = normalized;
-          const raw = await krakenMarketPublicRequest.call(this, baseUrl, '/public/Ticker', qs, i);
-          result = simplify ? krakenMarketSimplifyTicker(raw) : raw;
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as Record<string, any>;
+          const qs = krakenMarketBuildQuery({
+            pair: additionalFields.pair,
+            asset_class: additionalFields.asset_class,
+          });
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/Ticker', qs, i)) as any;
+          for (const [pair, ticker] of krakenMarketPairEntries(result)) {
+            outputs.push(simplify ? krakenMarketSimplifyTicker(pair, ticker) : { pair, ...(ticker || {}) });
+          }
           break;
         }
 
-        case 'getOhlc': {
-          const pair = krakenMarketNormalizePairList(this.getNodeParameter('pair', i) as string);
-          if (!pair) {
+        case 'getOHLC': {
+          const pair = this.getNodeParameter('pair', i) as string;
+          const interval = this.getNodeParameter('interval', i, '60') as string;
+          const splitIntoItems = this.getNodeParameter('splitIntoItems', i, true) as boolean;
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as Record<string, any>;
+          if (!pair || pair.trim() === '') {
             throw new NodeOperationError(this.getNode(), 'The "Pair" parameter is required', { itemIndex: i });
           }
-          const interval = this.getNodeParameter('interval', i, 1) as number;
-          const simplify = this.getNodeParameter('simplify', i, true) as boolean;
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const qs: Record<string, any> = { pair, interval };
-          if (additionalFields.since !== undefined && additionalFields.since !== '') qs.since = String(additionalFields.since).trim();
-          const raw = await krakenMarketPublicRequest.call(this, baseUrl, '/public/OHLC', qs, i);
-          result = simplify ? krakenMarketSimplifyOhlc(raw) : raw;
+          const qs = krakenMarketBuildQuery({
+            pair,
+            interval: parseInt(String(interval), 10),
+            since: additionalFields.since,
+            asset_class: additionalFields.asset_class,
+          });
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/OHLC', qs, i)) as any;
+          const last = result ? result.last : undefined;
+          for (const [resultPair, candles] of krakenMarketPairEntries(result)) {
+            const mapped = (Array.isArray(candles) ? candles : []).map((c: any[]) => krakenMarketMapCandle(c));
+            if (splitIntoItems) {
+              for (const candle of mapped) {
+                outputs.push({ pair: resultPair, interval: parseInt(String(interval), 10), ...candle, last });
+              }
+            } else {
+              outputs.push({ pair: resultPair, interval: parseInt(String(interval), 10), candles: mapped, last });
+            }
+          }
           break;
         }
 
         case 'getOrderBook': {
-          const pair = krakenMarketNormalizePairList(this.getNodeParameter('pair', i) as string);
-          if (!pair) {
+          const pair = this.getNodeParameter('pair', i) as string;
+          const count = this.getNodeParameter('count', i, 100) as number;
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as Record<string, any>;
+          if (!pair || pair.trim() === '') {
             throw new NodeOperationError(this.getNode(), 'The "Pair" parameter is required', { itemIndex: i });
           }
-          const count = this.getNodeParameter('count', i, 100) as number;
-          const simplify = this.getNodeParameter('simplify', i, true) as boolean;
-          const qs: Record<string, any> = { pair };
-          if (count !== undefined && count !== null) qs.count = count;
-          const raw = await krakenMarketPublicRequest.call(this, baseUrl, '/public/Depth', qs, i);
-          result = simplify ? krakenMarketSimplifyOrderBook(raw) : raw;
+          if (count < 1 || count > 500) {
+            throw new NodeOperationError(this.getNode(), 'The "Count" parameter must be between 1 and 500', { itemIndex: i });
+          }
+          const qs = krakenMarketBuildQuery({
+            pair,
+            count,
+            asset_class: additionalFields.asset_class,
+          });
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/Depth', qs, i)) as any;
+          for (const [resultPair, book] of krakenMarketPairEntries(result)) {
+            const asks = (Array.isArray(book?.asks) ? book.asks : []).map((l: any[]) => krakenMarketMapBookLevel(l));
+            const bids = (Array.isArray(book?.bids) ? book.bids : []).map((l: any[]) => krakenMarketMapBookLevel(l));
+            outputs.push({
+              pair: resultPair,
+              bestAsk: asks.length > 0 ? asks[0].price : undefined,
+              bestBid: bids.length > 0 ? bids[0].price : undefined,
+              asks,
+              bids,
+            });
+          }
           break;
         }
 
         case 'getRecentTrades': {
-          const pair = krakenMarketNormalizePairList(this.getNodeParameter('pair', i) as string);
-          if (!pair) {
+          const pair = this.getNodeParameter('pair', i) as string;
+          const splitIntoItems = this.getNodeParameter('splitIntoItems', i, true) as boolean;
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as Record<string, any>;
+          if (!pair || pair.trim() === '') {
             throw new NodeOperationError(this.getNode(), 'The "Pair" parameter is required', { itemIndex: i });
           }
-          const simplify = this.getNodeParameter('simplify', i, true) as boolean;
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const qs: Record<string, any> = { pair };
-          if (additionalFields.since !== undefined && additionalFields.since !== '') qs.since = String(additionalFields.since).trim();
-          if (additionalFields.count !== undefined && additionalFields.count !== null) qs.count = additionalFields.count;
-          const raw = await krakenMarketPublicRequest.call(this, baseUrl, '/public/Trades', qs, i);
-          result = simplify ? krakenMarketSimplifyTrades(raw) : raw;
+          const qs = krakenMarketBuildQuery({
+            pair,
+            since: additionalFields.since,
+            count: additionalFields.count,
+            asset_class: additionalFields.asset_class,
+          });
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/Trades', qs, i)) as any;
+          const last = result ? result.last : undefined;
+          for (const [resultPair, trades] of krakenMarketPairEntries(result)) {
+            const mapped = (Array.isArray(trades) ? trades : []).map((t: any[]) => krakenMarketMapTrade(t));
+            if (splitIntoItems) {
+              for (const trade of mapped) {
+                outputs.push({ pair: resultPair, ...trade, last });
+              }
+            } else {
+              outputs.push({ pair: resultPair, trades: mapped, last });
+            }
+          }
           break;
         }
 
         case 'getRecentSpreads': {
-          const pair = krakenMarketNormalizePairList(this.getNodeParameter('pair', i) as string);
-          if (!pair) {
+          const pair = this.getNodeParameter('pair', i) as string;
+          const splitIntoItems = this.getNodeParameter('splitIntoItems', i, true) as boolean;
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as Record<string, any>;
+          if (!pair || pair.trim() === '') {
             throw new NodeOperationError(this.getNode(), 'The "Pair" parameter is required', { itemIndex: i });
           }
-          const simplify = this.getNodeParameter('simplify', i, true) as boolean;
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const qs: Record<string, any> = { pair };
-          if (additionalFields.since !== undefined && additionalFields.since !== '') qs.since = String(additionalFields.since).trim();
-          const raw = await krakenMarketPublicRequest.call(this, baseUrl, '/public/Spread', qs, i);
-          result = simplify ? krakenMarketSimplifySpreads(raw) : raw;
+          const qs = krakenMarketBuildQuery({
+            pair,
+            since: additionalFields.since,
+            asset_class: additionalFields.asset_class,
+          });
+          const result = (await krakenMarketRequest.call(this, baseUrl, '/public/Spread', qs, i)) as any;
+          const last = result ? result.last : undefined;
+          for (const [resultPair, spreads] of krakenMarketPairEntries(result)) {
+            const mapped = (Array.isArray(spreads) ? spreads : []).map((s: any[]) => krakenMarketMapSpread(s));
+            if (splitIntoItems) {
+              for (const spread of mapped) {
+                outputs.push({ pair: resultPair, ...spread, last });
+              }
+            } else {
+              outputs.push({ pair: resultPair, spreads: mapped, last });
+            }
+          }
           break;
         }
 
@@ -2853,12 +2775,8 @@ async function executeMarketOperations(
           throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation, { itemIndex: i });
       }
 
-      if (Array.isArray(result)) {
-        for (const entry of result) {
-          returnData.push({ json: entry, pairedItem: { item: i } });
-        }
-      } else {
-        returnData.push({ json: (result ?? {}) as any, pairedItem: { item: i } });
+      for (const output of outputs) {
+        returnData.push({ json: output as any, pairedItem: { item: i } });
       }
     } catch (error: any) {
       if (this.continueOnFail()) {
@@ -2872,7 +2790,126 @@ async function executeMarketOperations(
   return returnData;
 }
 
-async function executeOrderOperations(
+let krakenOrderLastNonce = 0;
+
+function krakenOrderGenerateNonce(): string {
+  let nonce = Date.now() * 1000;
+  if (nonce <= krakenOrderLastNonce) {
+    nonce = krakenOrderLastNonce + 1;
+  }
+  krakenOrderLastNonce = nonce;
+  return String(nonce);
+}
+
+function krakenOrderSign(uriPath: string, nonce: string, postData: string, secret: string): string {
+  const sha256Digest = crypto.createHash('sha256').update(nonce + postData).digest();
+  const hmac = crypto.createHmac('sha512', Buffer.from(secret || '', 'base64'));
+  hmac.update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256Digest]));
+  return hmac.digest('base64');
+}
+
+function krakenOrderIsEmpty(value: any): boolean {
+  return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+}
+
+function krakenOrderFormEncode(params: Record<string, any>): string {
+  const parts: string[] = [];
+  for (const key of Object.keys(params)) {
+    const value = params[key];
+    if (krakenOrderIsEmpty(value)) continue;
+    const str = Array.isArray(value) ? value.join(',') : String(value);
+    parts.push(encodeURIComponent(key) + '=' + encodeURIComponent(str));
+  }
+  return parts.join('&');
+}
+
+function krakenOrderClean(params: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const key of Object.keys(params)) {
+    if (!krakenOrderIsEmpty(params[key])) out[key] = params[key];
+  }
+  return out;
+}
+
+function krakenOrderMapToArray(obj: any, keyName: string): any[] {
+  if (!obj || typeof obj !== 'object') return [];
+  return Object.keys(obj).map((key: string) => ({ [keyName]: key, ...(obj[key] as any) }));
+}
+
+async function krakenOrderApiRequest(
+  this: IExecuteFunctions,
+  credentials: any,
+  endpoint: string,
+  params: Record<string, any>,
+  useJson: boolean,
+): Promise<any> {
+  const baseUrl = String(credentials.baseUrl || 'https://api.kraken.com/0').replace(/\/+$/, '');
+  const url = baseUrl + '/private/' + endpoint;
+  const uriPath = url.replace(/^[a-z]+:\/\/[^/]+/i, '');
+  const secret = String(credentials.apiSecret || credentials.privateKey || credentials.secret || '');
+  const nonce = krakenOrderGenerateNonce();
+
+  const payload: Record<string, any> = { nonce, ...params };
+  if (credentials.otp) payload.otp = credentials.otp;
+
+  let postData: string;
+  let contentType: string;
+  if (useJson) {
+    const cleaned = krakenOrderClean(payload);
+    cleaned.nonce = Number(nonce);
+    postData = JSON.stringify(cleaned);
+    contentType = 'application/json';
+  } else {
+    postData = krakenOrderFormEncode(payload);
+    contentType = 'application/x-www-form-urlencoded; charset=utf-8';
+  }
+
+  const signature = krakenOrderSign(uriPath, nonce, postData, secret);
+
+  const options: any = {
+    method: 'POST',
+    url,
+    headers: {
+      'API-Key': credentials.apiKey,
+      'API-Sign': signature,
+      'Content-Type': contentType,
+      Accept: 'application/json',
+    },
+    body: postData,
+  };
+
+  let response: any;
+  try {
+    response = await this.helpers.httpRequest(options) as any;
+  } catch (error: any) {
+    throw new NodeApiError(this.getNode(), error as any, {
+      message: error.message || 'Kraken request failed',
+    });
+  }
+
+  if (typeof response === 'string') {
+    try {
+      response = JSON.parse(response) as any;
+    } catch (parseError: any) {
+      throw new NodeApiError(this.getNode(), { raw: response } as any, {
+        message: 'Unable to parse Kraken response: ' + parseError.message,
+      });
+    }
+  }
+
+  if (response && Array.isArray(response.error) && response.error.length > 0) {
+    const errors = (response.error as string[]).join('; ');
+    let description = 'Kraken API returned an error for ' + endpoint;
+    if (errors.includes('EAPI:Invalid nonce')) {
+      description = 'Invalid nonce: avoid parallel executions sharing the same API key, or increase the nonce window for the key.';
+    }
+    throw new NodeApiError(this.getNode(), response as any, { message: errors, description });
+  }
+
+  return response ? response.result : response;
+}
+
+export async function executeOrderOperations(
   this: IExecuteFunctions,
   items: INodeExecutionData[],
 ): Promise<INodeExecutionData[]> {
@@ -2880,67 +2917,359 @@ async function executeOrderOperations(
   const operation = this.getNodeParameter('operation', 0) as string;
   const credentials = await this.getCredentials('krakenexchangeApi') as any;
 
-  const baseUrl: string = String(credentials.baseUrl || 'https://api.kraken.com/0').replace(/\/+$/, '');
-  const apiKey: string = String(credentials.apiKey || '');
-  const apiSecret: string = String(credentials.apiSecret || credentials.privateKey || '');
+  const priceTypes = ['limit', 'iceberg', 'stop-loss', 'take-profit', 'stop-loss-limit', 'take-profit-limit', 'trailing-stop', 'trailing-stop-limit'];
+  const price2Types = ['stop-loss-limit', 'take-profit-limit', 'trailing-stop-limit'];
 
-  if (!apiKey || !apiSecret) {
-    throw new NodeOperationError(this.getNode(), 'Kraken API key and API secret (private key) are required in the credentials');
+  for (let i = 0; i < items.length; i++) {
+    try {
+      let results: any[] = [];
+
+      switch (operation) {
+        case 'create': {
+          const pair = this.getNodeParameter('pair', i) as string;
+          const type = this.getNodeParameter('type', i) as string;
+          const ordertype = this.getNodeParameter('ordertype', i) as string;
+          const volume = this.getNodeParameter('volume', i) as string;
+          const validate = this.getNodeParameter('validate', i, false) as boolean;
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
+
+          const body: Record<string, any> = { pair, type, ordertype, volume };
+          if (priceTypes.includes(ordertype)) body.price = this.getNodeParameter('price', i) as string;
+          if (price2Types.includes(ordertype)) body.price2 = this.getNodeParameter('price2', i) as string;
+          if (ordertype === 'iceberg') body.displayvol = this.getNodeParameter('displayvol', i) as string;
+
+          const directKeys = ['asset_class', 'cl_ord_id', 'deadline', 'expiretm', 'leverage', 'starttm', 'stptype', 'timeinforce', 'trigger'];
+          for (const key of directKeys) {
+            if (!krakenOrderIsEmpty(additionalFields[key])) body[key] = additionalFields[key];
+          }
+          if (additionalFields.reduce_only === true) body.reduce_only = true;
+          if (Array.isArray(additionalFields.oflags) && additionalFields.oflags.length) body.oflags = additionalFields.oflags.join(',');
+          if (additionalFields.userref !== undefined && additionalFields.userref !== 0) body.userref = Math.trunc(Number(additionalFields.userref));
+          if (!krakenOrderIsEmpty(additionalFields.closeOrdertype)) body['close[ordertype]'] = additionalFields.closeOrdertype;
+          if (!krakenOrderIsEmpty(additionalFields.closePrice)) body['close[price]'] = additionalFields.closePrice;
+          if (!krakenOrderIsEmpty(additionalFields.closePrice2)) body['close[price2]'] = additionalFields.closePrice2;
+          if (validate) body.validate = true;
+
+          const result = await krakenOrderApiRequest.call(this, credentials, 'AddOrder', body, false) as any;
+          results = [{ ...(result as any), validated: validate }];
+          break;
+        }
+
+        case 'createBatch': {
+          const pair = this.getNodeParameter('pair', i) as string;
+          const validate = this.getNodeParameter('validate', i, false) as boolean;
+          const ordersParam = this.getNodeParameter('orders', i, {}) as any;
+          const extra = this.getNodeParameter('batchAdditionalFields', i, {}) as any;
+          const rawOrders: any[] = (ordersParam && Array.isArray(ordersParam.order)) ? ordersParam.order : [];
+
+          if (rawOrders.length < 2 || rawOrders.length > 15) {
+            throw new NodeOperationError(this.getNode(), 'Batch orders require between 2 and 15 orders, got ' + rawOrders.length, { itemIndex: i });
+          }
+
+          const orders = rawOrders.map((o: any) => {
+            const order: Record<string, any> = {
+              ordertype: o.ordertype,
+              type: o.type,
+              volume: o.volume,
+            };
+            const keys = ['price', 'price2', 'displayvol', 'leverage', 'oflags', 'timeinforce', 'starttm', 'expiretm', 'trigger', 'stptype', 'cl_ord_id'];
+            for (const key of keys) {
+              if (!krakenOrderIsEmpty(o[key])) order[key] = String(o[key]);
+            }
+            if (o.reduce_only === true) order.reduce_only = true;
+            if (o.userref !== undefined && o.userref !== 0) order.userref = Math.trunc(Number(o.userref));
+            return order;
+          });
+
+          const body: Record<string, any> = { pair, orders };
+          if (!krakenOrderIsEmpty(extra.deadline)) body.deadline = extra.deadline;
+          if (!krakenOrderIsEmpty(extra.asset_class)) body.asset_class = extra.asset_class;
+          if (validate) body.validate = true;
+
+          const result = await krakenOrderApiRequest.call(this, credentials, 'AddOrderBatch', body, true) as any;
+          results = Array.isArray(result?.orders) ? result.orders : [result];
+          break;
+        }
+
+        case 'get': {
+          const txidRaw = this.getNodeParameter('txid', i) as string;
+          const txids = txidRaw.split(',').map((t: string) => t.trim()).filter((t: string) => t.length > 0);
+          if (txids.length === 0 || txids.length > 50) {
+            throw new NodeOperationError(this.getNode(), 'Provide between 1 and 50 transaction IDs', { itemIndex: i });
+          }
+          const opts = this.getNodeParameter('queryOptions', i, {}) as any;
+          const body: Record<string, any> = { txid: txids.join(',') };
+          if (opts.trades === true) body.trades = true;
+          if (opts.userref !== undefined && opts.userref !== 0) body.userref = Math.trunc(Number(opts.userref));
+          if (!krakenOrderIsEmpty(opts.cl_ord_id)) body.cl_ord_id = opts.cl_ord_id;
+          if (opts.consolidate_taker !== undefined) body.consolidate_taker = opts.consolidate_taker;
+
+          const result = await krakenOrderApiRequest.call(this, credentials, 'QueryOrders', body, false) as any;
+          results = krakenOrderMapToArray(result, 'txid');
+          break;
+        }
+
+        case 'getAllOpen': {
+          const opts = this.getNodeParameter('openOptions', i, {}) as any;
+          const body: Record<string, any> = {};
+          if (opts.trades === true) body.trades = true;
+          if (opts.userref !== undefined && opts.userref !== 0) body.userref = Math.trunc(Number(opts.userref));
+          if (!krakenOrderIsEmpty(opts.cl_ord_id)) body.cl_ord_id = opts.cl_ord_id;
+
+          const result = await krakenOrderApiRequest.call(this, credentials, 'OpenOrders', body, false) as any;
+          results = krakenOrderMapToArray(result?.open, 'txid');
+          break;
+        }
+
+        case 'getAllClosed': {
+          const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+          const limit = returnAll ? Infinity : (this.getNodeParameter('limit', i, 50) as number);
+          const opts = this.getNodeParameter('closedOptions', i, {}) as any;
+
+          const baseBody: Record<string, any> = {};
+          if (opts.trades === true) baseBody.trades = true;
+          if (opts.userref !== undefined && opts.userref !== 0) baseBody.userref = Math.trunc(Number(opts.userref));
+          if (!krakenOrderIsEmpty(opts.cl_ord_id)) baseBody.cl_ord_id = opts.cl_ord_id;
+          if (!krakenOrderIsEmpty(opts.start)) baseBody.start = opts.start;
+          if (!krakenOrderIsEmpty(opts.end)) baseBody.end = opts.end;
+          if (!krakenOrderIsEmpty(opts.closetime)) baseBody.closetime = opts.closetime;
+          if (opts.consolidate_taker !== undefined) baseBody.consolidate_taker = opts.consolidate_taker;
+
+          let ofs = Number(opts.ofs || 0);
+          const collected: any[] = [];
+          // eslint-disable-next-line no-constant-condition
+          while (true) {
+            const result = await krakenOrderApiRequest.call(this, credentials, 'ClosedOrders', { ...baseBody, ofs }, false) as any;
+            const page = krakenOrderMapToArray(result?.closed, 'txid');
+            collected.push(...page);
+            const total = Number(result?.count ?? 0);
+            ofs += page.length;
+            if (page.length === 0 || collected.length >= limit || ofs >= total) break;
+          }
+          results = returnAll ? collected : collected.slice(0, limit);
+          break;
+        }
+
+        case 'update': {
+          const idType = this.getNodeParameter('amendIdType', i, 'txid') as string;
+          const orderId = this.getNodeParameter('amendOrderId', i) as string;
+          const fields = this.getNodeParameter('amendFields', i, {}) as any;
+          const body: Record<string, any> = {};
+          body[idType === 'cl_ord_id' ? 'cl_ord_id' : 'txid'] = orderId;
+          for (const key of ['order_qty', 'display_qty', 'limit_price', 'trigger_price', 'deadline']) {
+            if (!krakenOrderIsEmpty(fields[key])) body[key] = String(fields[key]);
+          }
+          if (fields.post_only === true) body.post_only = true;
+          if (Object.keys(body).length < 2) {
+            throw new NodeOperationError(this.getNode(), 'At least one amend field must be provided', { itemIndex: i });
+          }
+
+          const result = await krakenOrderApiRequest.call(this, credentials, 'AmendOrder', body, true) as any;
+          results = [result];
+          break;
+        }
+
+        case 'edit': {
+          const txid = this.getNodeParameter('editTxid', i) as string;
+          const pair = this.getNodeParameter('pair', i) as string;
+          const validate = this.getNodeParameter('validate', i, false) as boolean;
+          const fields = this.getNodeParameter('editFields', i, {}) as any;
+          const body: Record<string, any> = { txid, pair };
+          for (const key of ['volume', 'displayvol', 'price', 'price2', 'deadline']) {
+            if (!krakenOrderIsEmpty(fields[key])) body[key] = String(fields[key]);
+          }
+          if (Array.isArray(fields.oflags) && fields.oflags.length) body.oflags = fields.oflags.join(',');
+          if (fields.cancel_response === true) body.cancel_response = true;
+          if (fields.userref !== undefined && fields.userref !== 0) body.userref = Math.trunc(Number(fields.userref));
+          if (validate) body.validate = true;
+
+          const result = await krakenOrderApiRequest.call(this, credentials, 'EditOrder', body, false) as any;
+          results = [result];
+          break;
+        }
+
+        case 'getAmendHistory': {
+          const orderId = this.getNodeParameter('order_id', i) as string;
+          const result = await krakenOrderApiRequest.call(this, credentials, 'OrderAmends', { order_id: orderId }, false) as any;
+          if (Array.isArray(result?.amends)) {
+            results = result.amends.map((a: any) => ({ order_id: orderId, ...(a as any) }));
+          } else {
+            results = [result];
+          }
+          break;
+        }
+
+        case 'delete': {
+          const cancelBy = this.getNodeParameter('cancelBy', i, 'txid') as string;
+          const cancelId = this.getNodeParameter('cancelId', i) as string;
+          const body: Record<string, any> = {};
+          if (cancelBy === 'cl_ord_id') {
+            body.cl_ord_id = cancelId;
+          } else if (cancelBy === 'userref') {
+            const ref = Number(cancelId);
+            if (!Number.isInteger(ref)) {
+              throw new NodeOperationError(this.getNode(), 'User reference must be an integer', { itemIndex: i });
+            }
+            body.txid = ref;
+          } else {
+            body.txid = cancelId;
+          }
+          const result = await krakenOrderApiRequest.call(this, credentials, 'CancelOrder', body, false) as any;
+          results = [{ ...(result as any), [cancelBy]: cancelId }];
+          break;
+        }
+
+        case 'deleteBatch': {
+          const idsRaw = this.getNodeParameter('batchOrderIds', i, '') as string;
+          const clRaw = this.getNodeParameter('batchClOrdIds', i, '') as string;
+          const ids = (idsRaw || '').split(',').map((s: string) => s.trim()).filter((s: string) => s.length > 0);
+          const clIds = (clRaw || '').split(',').map((s: string) => s.trim()).filter((s: string) => s.length > 0);
+          const total = ids.length + clIds.length;
+          if (total === 0 || total > 50) {
+            throw new NodeOperationError(this.getNode(), 'Provide between 1 and 50 order identifiers to cancel', { itemIndex: i });
+          }
+          const body: Record<string, any> = {};
+          if (ids.length) {
+            body.orders = ids.map((id: string) => ({ txid: /^\d+$/.test(id) ? Number(id) : id }));
+          }
+          if (clIds.length) body.cl_ord_ids = clIds;
+
+          const result = await krakenOrderApiRequest.call(this, credentials, 'CancelOrderBatch', body, true) as any;
+          results = [result];
+          break;
+        }
+
+        case 'deleteAll': {
+          const result = await krakenOrderApiRequest.call(this, credentials, 'CancelAll', {}, false) as any;
+          results = [result];
+          break;
+        }
+
+        case 'setDeadMansSwitch': {
+          const timeout = this.getNodeParameter('timeout', i) as number;
+          if (!Number.isInteger(Number(timeout)) || Number(timeout) < 0) {
+            throw new NodeOperationError(this.getNode(), 'Timeout must be a non-negative integer number of seconds', { itemIndex: i });
+          }
+          const result = await krakenOrderApiRequest.call(this, credentials, 'CancelAllOrdersAfter', { timeout: Number(timeout) }, false) as any;
+          results = [{ ...(result as any), timeout: Number(timeout), enabled: Number(timeout) > 0 }];
+          break;
+        }
+
+        default:
+          throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation, { itemIndex: i });
+      }
+
+      for (const entry of results) {
+        const json = (entry !== null && typeof entry === 'object') ? entry : { value: entry };
+        returnData.push({ json: json as any, pairedItem: { item: i } });
+      }
+    } catch (error: any) {
+      if (this.continueOnFail()) {
+        returnData.push({ json: { error: error.message }, pairedItem: { item: i } });
+      } else {
+        throw error;
+      }
+    }
   }
 
-  // Strictly increasing nonce shared across all Kraken resources in this process.
-  const getNonce = (): string => {
-    const store = globalThis as any;
-    const now = Date.now() * 1000;
-    const last = typeof store.__krakenExchangeLastNonce === 'number' ? store.__krakenExchangeLastNonce : 0;
-    const next = now > last ? now : last + 1;
-    store.__krakenExchangeLastNonce = next;
-    return String(next);
-  };
+  return returnData;
+}
 
-  const krakenRequest = async (
-    endpoint: string,
-    params: Record<string, any>,
-    useJson: boolean,
-    itemIndex: number,
-  ): Promise<any> => {
-    const nonce = getNonce();
-    const url = baseUrl + endpoint;
-    let uriPath: string;
-    try {
-      uriPath = new URL(url).pathname;
-    } catch (error: any) {
-      uriPath = '/0' + endpoint;
-    }
+// Strictly increasing microsecond-resolution nonce shared by all Trade resource calls in this process.
+// NOTE: Kraken requires nonces to increase per API key. Avoid running parallel executions with the same key.
+let krakenTradeLastNonce = 0;
 
-    const payload: Record<string, any> = {};
-    for (const key of Object.keys(params)) {
-      const value = params[key];
-      if (value === undefined || value === null || value === '') continue;
-      payload[key] = value;
-    }
-    if (credentials.otp) {
-      payload.otp = String(credentials.otp);
-    }
+function krakenTradeNextNonce(): string {
+  let nonce = Date.now() * 1000;
+  if (nonce <= krakenTradeLastNonce) {
+    nonce = krakenTradeLastNonce + 1;
+  }
+  krakenTradeLastNonce = nonce;
+  return String(nonce);
+}
 
-    let body: string;
-    if (useJson) {
-      body = JSON.stringify({ nonce: Number(nonce), ...payload });
-    } else {
-      const form = new URLSearchParams();
-      form.append('nonce', nonce);
-      for (const key of Object.keys(payload)) {
-        const value = payload[key];
-        form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+function krakenTradeSign(uriPath: string, nonce: string, postData: string, secret: string): string {
+  const sha256Digest = crypto.createHash('sha256').update(nonce + postData).digest();
+  const hmac = crypto.createHmac('sha512', Buffer.from(secret, 'base64'));
+  hmac.update(Buffer.from(uriPath, 'utf8'));
+  hmac.update(sha256Digest);
+  return hmac.digest('base64');
+}
+
+function krakenTradeSplitIds(value: string): string[] {
+  const ids = String(value || '')
+    .split(',')
+    .map((id: string) => id.trim())
+    .filter((id: string) => id.length > 0);
+  return Array.from(new Set(ids));
+}
+
+function krakenTradeToTimeParam(
+  this: IExecuteFunctions,
+  value: string,
+  fieldName: string,
+  itemIndex: number,
+): string {
+  const trimmed = String(value).trim();
+  // Unix timestamp (seconds, optionally with decimals)
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return trimmed;
+  }
+  // Kraken transaction ID format (e.g. TCWJEG-FL4SZ-3FKGH6)
+  if (/^[A-Z0-9]{6}-[A-Z0-9]{5}-[A-Z0-9]{6}$/i.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  const parsed = Date.parse(trimmed);
+  if (isNaN(parsed)) {
+    throw new NodeOperationError(
+      this.getNode(),
+      `Invalid value for "${fieldName}": "${trimmed}". Use an ISO date, a Unix timestamp in seconds, or a transaction ID.`,
+      { itemIndex },
+    );
+  }
+  return String(Math.floor(parsed / 1000));
+}
+
+function krakenTradeWait(ms: number): Promise<void> {
+  return new Promise<void>((resolve: () => void) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function krakenTradePrivateRequest(
+  this: IExecuteFunctions,
+  credentials: any,
+  endpoint: string,
+  params: Record<string, string>,
+  itemIndex: number,
+): Promise<any> {
+  const baseUrl = String(credentials.baseUrl || 'https://api.kraken.com/0').replace(/\/+$/, '');
+  const url = `${baseUrl}/private/${endpoint}`;
+  const uriPath = new URL(url).pathname;
+  const apiKey = credentials.apiKey;
+  const secret = credentials.apiSecret ?? credentials.privateKey ?? credentials.secret;
+
+  if (!apiKey || !secret) {
+    throw new NodeOperationError(
+      this.getNode(),
+      'Kraken API key and private key (API secret) are required in the credentials',
+      { itemIndex },
+    );
+  }
+
+  let attempt = 0;
+  while (true) {
+    const nonce = krakenTradeNextNonce();
+    const body = new URLSearchParams();
+    body.append('nonce', nonce);
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') {
+        body.append(key, value);
       }
-      body = form.toString();
     }
-
-    const sha256 = crypto.createHash('sha256').update(nonce + body).digest();
-    const signature = crypto
-      .createHmac('sha512', Buffer.from(apiSecret, 'base64'))
-      .update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256]))
-      .digest('base64');
+    // The body is sent exactly as it was signed
+    const postData = body.toString();
+    const signature = krakenTradeSign(uriPath, nonce, postData, String(secret));
 
     const options: any = {
       method: 'POST',
@@ -2948,294 +3277,536 @@ async function executeOrderOperations(
       headers: {
         'API-Key': apiKey,
         'API-Sign': signature,
-        'Content-Type': useJson ? 'application/json' : 'application/x-www-form-urlencoded; charset=utf-8',
+        'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
         Accept: 'application/json',
       },
-      body,
+      body: postData,
+      json: false,
     };
 
-    let response = await this.helpers.httpRequest(options) as any;
+    let response: any;
+    try {
+      response = await this.helpers.httpRequest(options) as any;
+    } catch (error: any) {
+      throw new NodeApiError(this.getNode(), error as any, { itemIndex });
+    }
+
     if (typeof response === 'string') {
       try {
         response = JSON.parse(response) as any;
       } catch (error: any) {
-        throw new NodeOperationError(this.getNode(), 'Kraken returned a non-JSON response: ' + response.substring(0, 200), { itemIndex });
+        throw new NodeOperationError(
+          this.getNode(),
+          'Unexpected non-JSON response from Kraken: ' + response.slice(0, 200),
+          { itemIndex },
+        );
       }
     }
-    if (response && Array.isArray(response.error) && response.error.length > 0) {
-      throw new NodeOperationError(this.getNode(), 'Kraken API error: ' + response.error.join(', '), { itemIndex });
+
+    const errors: string[] = Array.isArray(response?.error) ? response.error.map((e: any) => String(e)) : [];
+    if (errors.length > 0) {
+      // Retry once with a fresh nonce on nonce errors
+      if (attempt === 0 && errors.some((e: string) => e.includes('EAPI:Invalid nonce'))) {
+        attempt++;
+        continue;
+      }
+      let description = 'Kraken API returned an error';
+      if (errors.some((e: string) => e.includes('EAPI:Invalid nonce'))) {
+        description = 'Nonces must strictly increase per API key. Avoid running parallel executions with the same API key, or use a dedicated key for this workflow.';
+      } else if (errors.some((e: string) => e.includes('Rate limit'))) {
+        description = 'The API rate counter was exceeded. Reduce the request frequency or add a delay between pages.';
+      } else if (errors.some((e: string) => e.includes('EAPI:Invalid key') || e.includes('EAPI:Invalid signature'))) {
+        description = 'Check that the API key and the base64 private key in the credentials are correct.';
+      } else if (errors.some((e: string) => e.includes('EGeneral:Permission denied'))) {
+        description = 'The API key lacks the "Query Closed Orders & Trades" or "Query Open Orders & Trades" permission.';
+      } else if (errors.some((e: string) => e.includes('otp'))) {
+        description = 'This API key requires a two-factor password. Set the "Two-Factor Password (OTP)" option.';
+      }
+      throw new NodeApiError(this.getNode(), response as any, {
+        message: errors.join('; '),
+        description,
+        itemIndex,
+      });
     }
-    return response && response.result !== undefined ? response.result : response;
-  };
 
-  const toList = (value: string): string[] =>
-    String(value || '')
-      .split(',')
-      .map((v: string) => v.trim())
-      .filter((v: string) => v.length > 0);
+    return response?.result ?? {};
+  }
+}
 
-  const toIdValue = (value: string): string | number => (/^-?\d+$/.test(value) ? Number(value) : value);
+function krakenTradeFlatten(result: any): any[] {
+  if (result === undefined || result === null) return [];
+  if (Array.isArray(result)) {
+    return result.map((entry: any) => (typeof entry === 'object' && entry !== null ? entry : { value: entry }));
+  }
+  if (typeof result === 'object') {
+    return Object.entries(result).map(([txid, data]: [string, any]) => ({
+      txid,
+      ...(typeof data === 'object' && data !== null ? data : { value: data }),
+    }));
+  }
+  return [{ value: result }];
+}
 
-  const splitKeyed = (obj: any): Array<Record<string, any>> => {
-    if (!obj || typeof obj !== 'object') return [];
-    return Object.keys(obj).map((txid: string) => ({ txid, ...(obj[txid] as Record<string, any>) }));
-  };
+export async function executeTradeOperations(
+  this: IExecuteFunctions,
+  items: INodeExecutionData[],
+): Promise<INodeExecutionData[]> {
+  const returnData: INodeExecutionData[] = [];
+  const operation = this.getNodeParameter('operation', 0) as string;
+  const credentials = await this.getCredentials('krakenexchangeApi') as any;
 
-  const hasValue = (v: any): boolean => v !== undefined && v !== null && v !== '';
-
-  const priceTypes = ['limit', 'iceberg', 'stop-loss', 'take-profit', 'stop-loss-limit', 'take-profit-limit', 'trailing-stop', 'trailing-stop-limit'];
-  const price2Types = ['stop-loss-limit', 'take-profit-limit', 'trailing-stop-limit'];
-
+  // Sequential processing: Kraken nonces must strictly increase, so no parallel calls.
   for (let i = 0; i < items.length; i++) {
     try {
-      let result: any;
+      let results: any[] = [];
+
       switch (operation) {
-        case 'create': {
-          const pair = String(this.getNodeParameter('pair', i) as string).trim();
-          const side = this.getNodeParameter('side', i) as string;
-          const orderType = this.getNodeParameter('orderType', i) as string;
-          const volume = String(this.getNodeParameter('volume', i) as string).trim();
-          const validateOnly = this.getNodeParameter('validateOnly', i, false) as boolean;
-          const fields = this.getNodeParameter('createFields', i, {}) as Record<string, any>;
+        case 'getAll': {
+          const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+          const limit = returnAll ? Number.POSITIVE_INFINITY : (this.getNodeParameter('limit', i, 50) as number);
+          const filters = this.getNodeParameter('filters', i, {}) as any;
+          const opts = this.getNodeParameter('options', i, {}) as any;
 
-          if (!pair) throw new NodeOperationError(this.getNode(), 'Pair is required', { itemIndex: i });
-          if (!volume) throw new NodeOperationError(this.getNode(), 'Volume is required', { itemIndex: i });
+          const params: Record<string, string> = {};
+          if (filters.type) params.type = String(filters.type);
+          if (filters.start) params.start = krakenTradeToTimeParam.call(this, filters.start, 'Start', i);
+          if (filters.end) params.end = krakenTradeToTimeParam.call(this, filters.end, 'End', i);
+          if (opts.trades !== undefined) params.trades = String(Boolean(opts.trades));
+          if (opts.ledgers !== undefined) params.ledgers = String(Boolean(opts.ledgers));
+          if (opts.consolidateTaker !== undefined) params.consolidate_taker = String(Boolean(opts.consolidateTaker));
+          if (opts.withoutCount !== undefined) params.without_count = String(Boolean(opts.withoutCount));
+          if (opts.otp) params.otp = String(opts.otp);
 
-          const body: Record<string, any> = { pair, type: side, ordertype: orderType, volume };
+          const pageDelay = Number(opts.pageDelay || 0);
+          let ofs = Number(filters.offset || 0);
+          const collected: any[] = [];
+          let firstPage = true;
 
-          if (priceTypes.includes(orderType)) {
-            const price = String(this.getNodeParameter('price', i, '') as string).trim();
-            if (!price) throw new NodeOperationError(this.getNode(), 'Price is required for ' + orderType + ' orders', { itemIndex: i });
-            body.price = price;
-          }
-          if (price2Types.includes(orderType)) {
-            const price2 = String(this.getNodeParameter('price2', i, '') as string).trim();
-            if (!price2) throw new NodeOperationError(this.getNode(), 'Secondary Price is required for ' + orderType + ' orders', { itemIndex: i });
-            body.price2 = price2;
-          }
-          if (orderType === 'iceberg' && !hasValue(fields.displayvol)) {
-            throw new NodeOperationError(this.getNode(), 'Display Volume is required for iceberg orders', { itemIndex: i });
-          }
-          if (hasValue(fields.cl_ord_id) && hasValue(fields.userref)) {
-            throw new NodeOperationError(this.getNode(), 'Client Order ID and User Reference are mutually exclusive', { itemIndex: i });
-          }
-          if (fields.timeinforce === 'GTD' && !hasValue(fields.expiretm)) {
-            throw new NodeOperationError(this.getNode(), 'Expire Time is required when Time in Force is GTD', { itemIndex: i });
-          }
-
-          if (hasValue(fields.displayvol)) body.displayvol = String(fields.displayvol);
-          if (hasValue(fields.trigger)) body.trigger = fields.trigger;
-          if (hasValue(fields.leverage)) body.leverage = String(fields.leverage);
-          if (fields.reduce_only === true) body.reduce_only = true;
-          if (hasValue(fields.stptype)) body.stptype = fields.stptype;
-          if (Array.isArray(fields.oflags) && fields.oflags.length > 0) body.oflags = fields.oflags.join(',');
-          if (hasValue(fields.timeinforce)) body.timeinforce = fields.timeinforce;
-          if (hasValue(fields.starttm)) body.starttm = String(fields.starttm);
-          if (hasValue(fields.expiretm)) body.expiretm = String(fields.expiretm);
-          if (hasValue(fields.closeOrderType)) body['close[ordertype]'] = fields.closeOrderType;
-          if (hasValue(fields.closePrice)) body['close[price]'] = String(fields.closePrice);
-          if (hasValue(fields.closePrice2)) body['close[price2]'] = String(fields.closePrice2);
-          if (hasValue(fields.cl_ord_id)) body.cl_ord_id = String(fields.cl_ord_id);
-          if (hasValue(fields.userref)) body.userref = Number(fields.userref);
-          if (hasValue(fields.deadline)) body.deadline = String(fields.deadline);
-          if (validateOnly) body.validate = true;
-
-          result = await krakenRequest('/private/AddOrder', body, false, i);
-          break;
-        }
-
-        case 'createBatch': {
-          const pair = String(this.getNodeParameter('pair', i) as string).trim();
-          const rawOrders = this.getNodeParameter('batchOrders', i) as any;
-          const validateOnly = this.getNodeParameter('validateOnly', i, false) as boolean;
-          const batchOptions = this.getNodeParameter('batchOptions', i, {}) as Record<string, any>;
-
-          if (!pair) throw new NodeOperationError(this.getNode(), 'Pair is required', { itemIndex: i });
-
-          let orders: any;
-          if (typeof rawOrders === 'string') {
-            try {
-              orders = JSON.parse(rawOrders) as any;
-            } catch (error: any) {
-              throw new NodeOperationError(this.getNode(), 'Orders must be valid JSON: ' + error.message, { itemIndex: i });
+          while (collected.length < limit) {
+            if (!firstPage && pageDelay > 0) {
+              await krakenTradeWait(pageDelay);
             }
-          } else {
-            orders = rawOrders;
-          }
-          if (!Array.isArray(orders) || orders.length < 2 || orders.length > 15) {
-            throw new NodeOperationError(this.getNode(), 'Orders must be a JSON array containing between 2 and 15 orders', { itemIndex: i });
+            firstPage = false;
+
+            const result = await krakenTradePrivateRequest.call(
+              this,
+              credentials,
+              'TradesHistory',
+              { ...params, ofs: String(ofs) },
+              i,
+            ) as any;
+
+            const pageEntries = Object.entries(result?.trades ?? {});
+            if (pageEntries.length === 0) break;
+
+            for (const [txid, trade] of pageEntries) {
+              collected.push({ txid, ...(trade as any) });
+              if (collected.length >= limit) break;
+            }
+
+            ofs += pageEntries.length;
+            const total = result?.count !== undefined ? Number(result.count) : undefined;
+            if (total !== undefined && ofs >= total) break;
+            if (pageEntries.length < 50) break;
           }
 
-          const body: Record<string, any> = { pair, orders };
-          if (hasValue(batchOptions.deadline)) body.deadline = String(batchOptions.deadline);
-          if (validateOnly) body.validate = true;
-
-          result = await krakenRequest('/private/AddOrderBatch', body, true, i);
+          results = collected;
           break;
         }
 
         case 'get': {
-          const txids = toList(this.getNodeParameter('txids', i) as string);
-          const opts = this.getNodeParameter('getOptions', i, {}) as Record<string, any>;
-          if (txids.length === 0) throw new NodeOperationError(this.getNode(), 'At least one transaction ID is required', { itemIndex: i });
-          if (txids.length > 50) throw new NodeOperationError(this.getNode(), 'A maximum of 50 transaction IDs can be queried at once', { itemIndex: i });
+          const txidsRaw = this.getNodeParameter('txids', i) as string;
+          const opts = this.getNodeParameter('options', i, {}) as any;
+          const ids = krakenTradeSplitIds(txidsRaw);
 
-          const body: Record<string, any> = { txid: txids.join(',') };
-          if (opts.trades === true) body.trades = true;
-          if (hasValue(opts.userref)) body.userref = Number(opts.userref);
-          if (typeof opts.consolidate_taker === 'boolean') body.consolidate_taker = opts.consolidate_taker;
-
-          const response = await krakenRequest('/private/QueryOrders', body, false, i);
-          result = splitKeyed(response);
-          break;
-        }
-
-        case 'getOpen': {
-          const opts = this.getNodeParameter('openOptions', i, {}) as Record<string, any>;
-          const body: Record<string, any> = {};
-          if (opts.trades === true) body.trades = true;
-          if (hasValue(opts.userref)) body.userref = Number(opts.userref);
-          if (hasValue(opts.cl_ord_id)) body.cl_ord_id = String(opts.cl_ord_id);
-
-          const response = await krakenRequest('/private/OpenOrders', body, false, i);
-          result = splitKeyed(response && response.open);
-          break;
-        }
-
-        case 'getClosed': {
-          const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
-          const limit = returnAll ? 0 : (this.getNodeParameter('limit', i, 50) as number);
-          const opts = this.getNodeParameter('closedOptions', i, {}) as Record<string, any>;
-
-          const body: Record<string, any> = {};
-          if (opts.trades === true) body.trades = true;
-          if (hasValue(opts.userref)) body.userref = Number(opts.userref);
-          if (hasValue(opts.cl_ord_id)) body.cl_ord_id = String(opts.cl_ord_id);
-          if (hasValue(opts.start)) body.start = String(opts.start);
-          if (hasValue(opts.end)) body.end = String(opts.end);
-          if (hasValue(opts.closetime)) body.closetime = opts.closetime;
-          if (typeof opts.consolidate_taker === 'boolean') body.consolidate_taker = opts.consolidate_taker;
-
-          const collected: Array<Record<string, any>> = [];
-          let ofs = 0;
-          let total = 0;
-          do {
-            const response = await krakenRequest('/private/ClosedOrders', { ...body, ofs }, false, i);
-            const page = splitKeyed(response && response.closed);
-            total = Number(response && response.count !== undefined ? response.count : 0);
-            collected.push(...page);
-            ofs += page.length;
-            if (page.length === 0) break;
-            if (!returnAll && collected.length >= limit) break;
-          } while (ofs < total);
-
-          result = returnAll ? collected : collected.slice(0, limit);
-          break;
-        }
-
-        case 'update': {
-          const idType = this.getNodeParameter('amendIdType', i) as string;
-          const orderId = String(this.getNodeParameter('amendOrderId', i) as string).trim();
-          const fields = this.getNodeParameter('amendFields', i, {}) as Record<string, any>;
-          if (!orderId) throw new NodeOperationError(this.getNode(), 'Order ID is required', { itemIndex: i });
-
-          const body: Record<string, any> = {};
-          if (idType === 'clOrdId') body.cl_ord_id = orderId;
-          else body.txid = orderId;
-
-          let changes = 0;
-          for (const key of ['order_qty', 'display_qty', 'limit_price', 'trigger_price']) {
-            if (hasValue(fields[key])) {
-              body[key] = String(fields[key]);
-              changes++;
-            }
-          }
-          if (typeof fields.post_only === 'boolean') body.post_only = fields.post_only;
-          if (hasValue(fields.deadline)) body.deadline = String(fields.deadline);
-          if (changes === 0) {
-            throw new NodeOperationError(this.getNode(), 'Specify at least one of Order Quantity, Display Quantity, Limit Price or Trigger Price to amend', { itemIndex: i });
+          if (ids.length === 0) {
+            throw new NodeOperationError(this.getNode(), 'At least one transaction ID is required', { itemIndex: i });
           }
 
-          result = await krakenRequest('/private/AmendOrder', body, true, i);
+          const baseParams: Record<string, string> = {};
+          if (opts.trades !== undefined) baseParams.trades = String(Boolean(opts.trades));
+          if (opts.otp) baseParams.otp = String(opts.otp);
+
+          for (let start = 0; start < ids.length; start += 20) {
+            const chunk = ids.slice(start, start + 20);
+            const result = await krakenTradePrivateRequest.call(
+              this,
+              credentials,
+              'QueryTrades',
+              { ...baseParams, txid: chunk.join(',') },
+              i,
+            ) as any;
+            results.push(...krakenTradeFlatten(result));
+          }
           break;
         }
 
-        case 'edit': {
-          const txid = String(this.getNodeParameter('editTxid', i) as string).trim();
-          const pair = String(this.getNodeParameter('pair', i) as string).trim();
-          const validateOnly = this.getNodeParameter('validateOnly', i, false) as boolean;
-          const fields = this.getNodeParameter('editFields', i, {}) as Record<string, any>;
-          if (!txid) throw new NodeOperationError(this.getNode(), 'Order ID is required', { itemIndex: i });
-          if (!pair) throw new NodeOperationError(this.getNode(), 'Pair is required', { itemIndex: i });
+        case 'getOpenPositions': {
+          const opts = this.getNodeParameter('options', i, {}) as any;
+          const params: Record<string, string> = {};
 
-          const body: Record<string, any> = { txid: toIdValue(txid), pair };
-          if (hasValue(fields.volume)) body.volume = String(fields.volume);
-          if (hasValue(fields.displayvol)) body.displayvol = String(fields.displayvol);
-          if (hasValue(fields.price)) body.price = String(fields.price);
-          if (hasValue(fields.price2)) body.price2 = String(fields.price2);
-          if (Array.isArray(fields.oflags) && fields.oflags.length > 0) body.oflags = fields.oflags.join(',');
-          if (hasValue(fields.deadline)) body.deadline = String(fields.deadline);
-          if (fields.cancel_response === true) body.cancel_response = true;
-          if (hasValue(fields.userref)) body.userref = Number(fields.userref);
-          if (validateOnly) body.validate = true;
+          if (opts.txid) {
+            const ids = krakenTradeSplitIds(opts.txid);
+            if (ids.length > 0) params.txid = ids.join(',');
+          }
+          if (opts.docalcs !== undefined) params.docalcs = String(Boolean(opts.docalcs));
+          if (opts.consolidateByMarket) params.consolidation = 'market';
+          if (opts.otp) params.otp = String(opts.otp);
 
-          result = await krakenRequest('/private/EditOrder', body, false, i);
+          const result = await krakenTradePrivateRequest.call(
+            this,
+            credentials,
+            'OpenPositions',
+            params,
+            i,
+          ) as any;
+          results = krakenTradeFlatten(result);
           break;
         }
 
-        case 'getAmends': {
-          const orderId = String(this.getNodeParameter('amendsOrderId', i) as string).trim();
-          if (!orderId) throw new NodeOperationError(this.getNode(), 'Order ID is required', { itemIndex: i });
-          result = await krakenRequest('/private/OrderAmends', { order_id: orderId }, false, i);
-          break;
-        }
+        default:
+          throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation, { itemIndex: i });
+      }
 
-        case 'delete': {
-          const idType = this.getNodeParameter('cancelIdType', i) as string;
-          const cancelId = String(this.getNodeParameter('cancelId', i) as string).trim();
-          if (!cancelId) throw new NodeOperationError(this.getNode(), 'Order ID is required', { itemIndex: i });
+      for (const entry of results) {
+        returnData.push({ json: entry, pairedItem: { item: i } });
+      }
+    } catch (error: any) {
+      if (this.continueOnFail()) {
+        returnData.push({
+          json: { error: error.message, description: error.description ?? undefined },
+          pairedItem: { item: i },
+        });
+      } else {
+        throw error;
+      }
+    }
+  }
 
-          const body: Record<string, any> = {};
-          if (idType === 'clOrdId') {
-            body.cl_ord_id = cancelId;
-          } else if (idType === 'userref') {
-            if (!/^-?\d+$/.test(cancelId)) {
-              throw new NodeOperationError(this.getNode(), 'User Reference must be an integer', { itemIndex: i });
-            }
-            body.txid = Number(cancelId);
+  return returnData;
+}
+
+let krakenAccountLastNonce = 0;
+
+function krakenAccountGenerateNonce(): string {
+  // Microsecond-resolution, strictly increasing nonce (fits safely in a JS number)
+  let nonce = Date.now() * 1000;
+  if (nonce <= krakenAccountLastNonce) {
+    nonce = krakenAccountLastNonce + 1;
+  }
+  krakenAccountLastNonce = nonce;
+  return String(nonce);
+}
+
+function krakenAccountSign(uriPath: string, nonce: string, postData: string, secret: string): string {
+  const sha256Digest = crypto.createHash('sha256').update(nonce + postData, 'utf8').digest();
+  const hmac = crypto.createHmac('sha512', Buffer.from(secret, 'base64'));
+  hmac.update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256Digest]));
+  return hmac.digest('base64');
+}
+
+function krakenAccountResolveBaseUrl(credentials: any): string {
+  let base = String(credentials.baseUrl || 'https://api.kraken.com').trim().replace(/\/+$/, '');
+  if (base.endsWith('/0')) {
+    base = base.slice(0, -2);
+  }
+  return base;
+}
+
+function krakenAccountParseBody(raw: any): any {
+  if (raw === undefined || raw === null) return raw;
+  if (Buffer.isBuffer(raw)) {
+    return JSON.parse(raw.toString('utf8'));
+  }
+  if (raw instanceof ArrayBuffer) {
+    return JSON.parse(Buffer.from(raw).toString('utf8'));
+  }
+  if (typeof raw === 'string') {
+    return JSON.parse(raw);
+  }
+  return raw;
+}
+
+function krakenAccountCheckErrors(ctx: IExecuteFunctions, response: any): void {
+  if (response && Array.isArray(response.error) && response.error.length > 0) {
+    throw new NodeApiError(ctx.getNode(), response as any, {
+      message: 'Kraken API error: ' + response.error.join(', '),
+      description: response.error.join('\n'),
+    });
+  }
+}
+
+async function krakenAccountPrivateRequest(
+  ctx: IExecuteFunctions,
+  credentials: any,
+  endpoint: string,
+  params: Record<string, string>,
+  otp: string,
+  binary: boolean,
+): Promise<any> {
+  const apiKey = credentials.apiKey as string;
+  const apiSecret = (credentials.apiSecret || credentials.privateKey || credentials.secret) as string;
+  if (!apiKey || !apiSecret) {
+    throw new NodeOperationError(ctx.getNode(), 'Kraken credentials must include both an API key and an API secret');
+  }
+
+  const nonce = krakenAccountGenerateNonce();
+  const bodyParams = new URLSearchParams();
+  bodyParams.append('nonce', nonce);
+  for (const key of Object.keys(params)) {
+    const value = params[key];
+    if (value !== undefined && value !== null && value !== '') {
+      bodyParams.append(key, value);
+    }
+  }
+  const effectiveOtp = otp || (credentials.otp as string) || '';
+  if (effectiveOtp) {
+    bodyParams.append('otp', effectiveOtp);
+  }
+
+  // Body must be sent exactly as signed — keep it as a pre-serialized string
+  const postData = bodyParams.toString();
+  const uriPath = '/0/private/' + endpoint;
+  const signature = krakenAccountSign(uriPath, nonce, postData, apiSecret);
+
+  const options: any = {
+    method: 'POST',
+    url: krakenAccountResolveBaseUrl(credentials) + uriPath,
+    headers: {
+      'API-Key': apiKey,
+      'API-Sign': signature,
+      'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+      'User-Agent': 'n8n-nodes-kraken-exchange',
+    },
+    body: postData,
+    json: false,
+  };
+  if (binary) {
+    options.encoding = 'arraybuffer';
+  }
+
+  let raw: any;
+  try {
+    raw = await ctx.helpers.httpRequest(options) as any;
+  } catch (error: any) {
+    // Kraken may still return a JSON error body with non-2xx status
+    const respBody = error?.response?.data ?? error?.response?.body;
+    if (respBody) {
+      let parsed: any;
+      try {
+        parsed = krakenAccountParseBody(respBody);
+      } catch (parseError: any) {
+        parsed = undefined;
+      }
+      if (parsed) krakenAccountCheckErrors(ctx, parsed);
+    }
+    throw new NodeApiError(ctx.getNode(), error as any);
+  }
+
+  if (binary) {
+    const buffer: Buffer = Buffer.isBuffer(raw)
+      ? raw
+      : raw instanceof ArrayBuffer
+        ? Buffer.from(raw)
+        : typeof raw === 'string'
+          ? Buffer.from(raw, 'binary')
+          : Buffer.from(JSON.stringify(raw));
+    // ZIP files start with "PK"; anything starting with "{" is a JSON error envelope
+    const firstChar = buffer.length > 0 ? String.fromCharCode(buffer[0]) : '';
+    if (firstChar === '{') {
+      let parsed: any;
+      try {
+        parsed = JSON.parse(buffer.toString('utf8'));
+      } catch (parseError: any) {
+        parsed = undefined;
+      }
+      if (parsed) {
+        krakenAccountCheckErrors(ctx, parsed);
+      }
+    }
+    return buffer;
+  }
+
+  let response: any;
+  try {
+    response = krakenAccountParseBody(raw) as any;
+  } catch (error: any) {
+    throw new NodeOperationError(ctx.getNode(), 'Unable to parse Kraken API response: ' + error.message);
+  }
+  krakenAccountCheckErrors(ctx, response);
+  return response && Object.prototype.hasOwnProperty.call(response, 'result') ? response.result : response;
+}
+
+function krakenAccountToUnix(value: any): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value === 'number') return String(Math.floor(value));
+  if (/^\d+$/.test(String(value))) return String(value);
+  const ms = new Date(String(value)).getTime();
+  if (isNaN(ms)) return '';
+  return String(Math.floor(ms / 1000));
+}
+
+export async function executeAccountOperations(
+  this: IExecuteFunctions,
+  items: INodeExecutionData[],
+): Promise<INodeExecutionData[]> {
+  const returnData: INodeExecutionData[] = [];
+  const operation = this.getNodeParameter('operation', 0) as string;
+  const credentials = await this.getCredentials('krakenexchangeApi') as any;
+
+  // Requests are executed sequentially to keep nonces strictly increasing
+  for (let i = 0; i < items.length; i++) {
+    try {
+      const otp = this.getNodeParameter('accountOtp', i, '') as string;
+      let result: any;
+
+      switch (operation) {
+        case 'getBalance': {
+          const splitIntoItems = this.getNodeParameter('splitIntoItems', i, true) as boolean;
+          const response = await krakenAccountPrivateRequest(this, credentials, 'Balance', {}, otp, false) as any;
+          if (splitIntoItems && response && typeof response === 'object') {
+            result = Object.keys(response).map((asset: string) => ({ asset, balance: response[asset] }));
           } else {
-            body.txid = cancelId;
+            result = response || {};
           }
-
-          result = await krakenRequest('/private/CancelOrder', body, false, i);
           break;
         }
 
-        case 'deleteBatch': {
-          const idType = this.getNodeParameter('batchCancelIdType', i) as string;
-          const ids = toList(this.getNodeParameter('batchCancelIds', i) as string);
-          if (ids.length === 0) throw new NodeOperationError(this.getNode(), 'At least one order ID is required', { itemIndex: i });
-          if (ids.length > 50) throw new NodeOperationError(this.getNode(), 'A maximum of 50 orders can be cancelled at once', { itemIndex: i });
-
-          const body: Record<string, any> = {};
-          if (idType === 'clOrdId') body.cl_ord_ids = ids;
-          else body.orders = ids.map((id: string) => toIdValue(id));
-
-          result = await krakenRequest('/private/CancelOrderBatch', body, true, i);
-          break;
-        }
-
-        case 'deleteAll': {
-          result = await krakenRequest('/private/CancelAll', {}, false, i);
-          break;
-        }
-
-        case 'cancelAllAfter': {
-          const timeout = Number(this.getNodeParameter('timeout', i));
-          if (!Number.isInteger(timeout) || timeout < 0 || timeout > 86400) {
-            throw new NodeOperationError(this.getNode(), 'Timeout must be an integer between 0 and 86400 seconds', { itemIndex: i });
+        case 'getExtendedBalance': {
+          const splitIntoItems = this.getNodeParameter('splitIntoItems', i, true) as boolean;
+          const response = await krakenAccountPrivateRequest(this, credentials, 'BalanceEx', {}, otp, false) as any;
+          if (splitIntoItems && response && typeof response === 'object') {
+            result = Object.keys(response).map((asset: string) => {
+              const entry = response[asset];
+              return typeof entry === 'object' && entry !== null
+                ? { asset, ...entry }
+                : { asset, balance: entry };
+            });
+          } else {
+            result = response || {};
           }
-          result = await krakenRequest('/private/CancelAllOrdersAfter', { timeout: String(timeout) }, false, i);
+          break;
+        }
+
+        case 'getTradeBalance': {
+          const asset = this.getNodeParameter('tradeBalanceAsset', i, '') as string;
+          const params: Record<string, string> = {};
+          if (asset) params.asset = asset.trim();
+          const response = await krakenAccountPrivateRequest(this, credentials, 'TradeBalance', params, otp, false) as any;
+          result = { asset: asset || 'ZUSD', ...(response || {}) };
+          break;
+        }
+
+        case 'getTradeVolume': {
+          const pairs = this.getNodeParameter('tradeVolumePairs', i, '') as string;
+          const params: Record<string, string> = {};
+          if (pairs) {
+            params.pair = pairs
+              .split(',')
+              .map((p: string) => p.trim())
+              .filter((p: string) => p.length > 0)
+              .join(',');
+          }
+          const response = await krakenAccountPrivateRequest(this, credentials, 'TradeVolume', params, otp, false) as any;
+          result = response || {};
+          break;
+        }
+
+        case 'createSubaccount': {
+          const username = this.getNodeParameter('subaccountUsername', i) as string;
+          const email = this.getNodeParameter('subaccountEmail', i) as string;
+          if (!username || !email) {
+            throw new NodeOperationError(this.getNode(), 'Username and email are required to create a subaccount', { itemIndex: i });
+          }
+          const response = await krakenAccountPrivateRequest(
+            this,
+            credentials,
+            'CreateSubaccount',
+            { username, email },
+            otp,
+            false,
+          ) as any;
+          result = typeof response === 'object' && response !== null
+            ? { username, email, ...response }
+            : { username, email, success: response };
+          break;
+        }
+
+        case 'transferBetweenAccounts': {
+          const asset = this.getNodeParameter('transferAsset', i) as string;
+          const amount = String(this.getNodeParameter('transferAmount', i));
+          const from = this.getNodeParameter('transferFrom', i) as string;
+          const to = this.getNodeParameter('transferTo', i) as string;
+          if (!asset || !amount || !from || !to) {
+            throw new NodeOperationError(this.getNode(), 'Asset, amount, from and to are all required for a transfer', { itemIndex: i });
+          }
+          const response = await krakenAccountPrivateRequest(
+            this,
+            credentials,
+            'AccountTransfer',
+            { asset, amount, from, to },
+            otp,
+            false,
+          ) as any;
+          result = response || {};
+          break;
+        }
+
+        case 'getWebSocketToken': {
+          const response = await krakenAccountPrivateRequest(this, credentials, 'GetWebSocketsToken', {}, otp, false) as any;
+          result = response || {};
+          break;
+        }
+
+        case 'createExport': {
+          const report = this.getNodeParameter('exportReport', i) as string;
+          const format = this.getNodeParameter('exportFormat', i, 'CSV') as string;
+          const description = this.getNodeParameter('exportDescription', i) as string;
+          const additional = this.getNodeParameter('exportAdditionalFields', i, {}) as any;
+          const params: Record<string, string> = { report, format, description };
+          if (additional.fields) params.fields = String(additional.fields).replace(/\s+/g, '');
+          const starttm = krakenAccountToUnix(additional.starttm);
+          const endtm = krakenAccountToUnix(additional.endtm);
+          if (starttm) params.starttm = starttm;
+          if (endtm) params.endtm = endtm;
+          const response = await krakenAccountPrivateRequest(this, credentials, 'AddExport', params, otp, false) as any;
+          result = response || {};
+          break;
+        }
+
+        case 'getAllExports': {
+          const report = this.getNodeParameter('exportReport', i) as string;
+          const response = await krakenAccountPrivateRequest(this, credentials, 'ExportStatus', { report }, otp, false) as any;
+          if (Array.isArray(response)) {
+            result = response;
+          } else if (response && typeof response === 'object') {
+            result = Object.keys(response).map((id: string) => ({ id, ...(response[id] || {}) }));
+          } else {
+            result = [];
+          }
+          break;
+        }
+
+        case 'getExport': {
+          const id = this.getNodeParameter('exportId', i) as string;
+          const binaryPropertyName = this.getNodeParameter('binaryPropertyName', i, 'data') as string;
+          const fileNameParam = this.getNodeParameter('exportFileName', i, '') as string;
+          const buffer = await krakenAccountPrivateRequest(this, credentials, 'RetrieveExport', { id }, otp, true) as any;
+          const fileName = fileNameParam || 'kraken-export-' + id + '.zip';
+          const binaryData = await this.helpers.prepareBinaryData(buffer as Buffer, fileName, 'application/zip') as any;
+          returnData.push({
+            json: { id, fileName, mimeType: 'application/zip', fileSize: (buffer as Buffer).length },
+            binary: { [binaryPropertyName]: binaryData },
+            pairedItem: { item: i },
+          });
+          continue;
+        }
+
+        case 'deleteExport': {
+          const id = this.getNodeParameter('exportId', i) as string;
+          const type = this.getNodeParameter('removeType', i, 'delete') as string;
+          const response = await krakenAccountPrivateRequest(this, credentials, 'RemoveExport', { id, type }, otp, false) as any;
+          result = { id, type, ...(typeof response === 'object' && response !== null ? response : { result: response }) };
           break;
         }
 
@@ -3248,7 +3819,7 @@ async function executeOrderOperations(
           returnData.push({ json: entry as any, pairedItem: { item: i } });
         }
       } else {
-        returnData.push({ json: (result && typeof result === 'object' ? result : { result }) as any, pairedItem: { item: i } });
+        returnData.push({ json: result as any, pairedItem: { item: i } });
       }
     } catch (error: any) {
       if (this.continueOnFail()) {
@@ -3262,331 +3833,84 @@ async function executeOrderOperations(
   return returnData;
 }
 
-async function executeTradeOperations(
-  this: IExecuteFunctions,
-  items: INodeExecutionData[],
-): Promise<INodeExecutionData[]> {
-  const returnData: INodeExecutionData[] = [];
-  const operation = this.getNodeParameter('operation', 0) as string;
-  const credentials = await this.getCredentials('krakenexchangeApi') as any;
+let krakenLedgerLastNonce = 0;
 
-  const apiKey: string = String(credentials?.apiKey ?? '').trim();
-  const apiSecret: string = String(
-    credentials?.apiSecret ?? credentials?.privateKey ?? credentials?.secret ?? '',
-  ).trim();
-
-  if (!apiKey || !apiSecret) {
-    throw new NodeOperationError(
-      this.getNode(),
-      'Kraken credentials must include both an API key and a private key (API secret)',
-    );
-  }
-
-  const baseOrigin: string = String(credentials?.baseUrl || 'https://api.kraken.com')
-    .trim()
-    .replace(/\/+$/, '')
-    .replace(/\/0$/, '');
-
-  // Strictly increasing nonce, persisted across executions within the same process.
-  const nonceState = executeTradeOperations as any;
-  const nextNonce = (): string => {
-    const now = Date.now() * 1000;
-    const last: number = typeof nonceState.__lastNonce === 'number' ? nonceState.__lastNonce : 0;
-    const nonce = now > last ? now : last + 1;
-    nonceState.__lastNonce = nonce;
-    return String(nonce);
-  };
-
-  const encodeBody = (data: Record<string, any>): string =>
-    Object.keys(data)
-      .filter((key: string) => data[key] !== undefined && data[key] !== null && data[key] !== '')
-      .map((key: string) => encodeURIComponent(key) + '=' + encodeURIComponent(String(data[key])))
-      .join('&');
-
-  const sleep = async (ms: number): Promise<void> =>
-    new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-  const toKrakenTime = (value: any): string | undefined => {
-    if (value === undefined || value === null) return undefined;
-    const str = String(value).trim();
-    if (str === '') return undefined;
-    if (/^\d+(\.\d+)?$/.test(str)) return str;
-    // Kraken TXIDs look like XXXXXX-XXXXX-XXXXXX; pass them through unchanged
-    if (/^[A-Z0-9]{6}-[A-Z0-9]{5}-[A-Z0-9]{6}$/i.test(str)) return str;
-    const parsed = Date.parse(str);
-    if (!isNaN(parsed)) return String(Math.floor(parsed / 1000));
-    return str;
-  };
-
-  const splitList = (value: any): string[] =>
-    String(value ?? '')
-      .split(/[\s,]+/)
-      .map((s: string) => s.trim())
-      .filter((s: string) => s.length > 0);
-
-  const privateRequest = async (
-    method: string,
-    params: Record<string, any>,
-    itemIndex: number,
-  ): Promise<any> => {
-    const uriPath = '/0/private/' + method;
-    const maxAttempts = 3;
-    let lastMessage = '';
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const nonce = nextNonce();
-      const payload: Record<string, any> = { nonce, ...params };
-      if ((payload.otp === undefined || payload.otp === '') && credentials?.otp) {
-        payload.otp = credentials.otp;
-      }
-      const body = encodeBody(payload);
-
-      const sha256Digest = crypto.createHash('sha256').update(nonce + body).digest();
-      const secretBuffer = Buffer.from(apiSecret, 'base64');
-      const signature = crypto
-        .createHmac('sha512', secretBuffer)
-        .update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256Digest]))
-        .digest('base64');
-
-      const options: any = {
-        method: 'POST',
-        url: baseOrigin + uriPath,
-        headers: {
-          'API-Key': apiKey,
-          'API-Sign': signature,
-          'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
-          Accept: 'application/json',
-        },
-        body,
-      };
-
-      let response: any;
-      try {
-        response = await this.helpers.httpRequest(options) as any;
-      } catch (error: any) {
-        throw new NodeOperationError(
-          this.getNode(),
-          'Kraken API request to ' + uriPath + ' failed: ' + (error?.message ?? String(error)),
-          { itemIndex },
-        );
-      }
-
-      if (typeof response === 'string') {
-        try {
-          response = JSON.parse(response) as any;
-        } catch (error: any) {
-          throw new NodeOperationError(
-            this.getNode(),
-            'Kraken API returned a non-JSON response for ' + uriPath,
-            { itemIndex },
-          );
-        }
-      }
-
-      const errors: string[] = Array.isArray(response?.error) ? response.error : [];
-      if (errors.length > 0) {
-        lastMessage = errors.join('; ');
-        if (lastMessage.includes('EAPI:Invalid nonce') && attempt < maxAttempts) {
-          await sleep(250 * attempt);
-          continue;
-        }
-        let description: string | undefined;
-        if (lastMessage.includes('EAPI:Invalid nonce')) {
-          description =
-            'Kraken requires a strictly increasing nonce per API key. Avoid running parallel executions with the same key, or increase the nonce window in your Kraken API key settings.';
-        } else if (lastMessage.includes('EAPI:Invalid key') || lastMessage.includes('EAPI:Invalid signature')) {
-          description = 'Check that the API key and private key (base64) in your credentials are correct.';
-        } else if (lastMessage.includes('EGeneral:Permission denied')) {
-          description = 'The API key lacks the required permission (e.g. "Query Closed Orders & Trades" or "Query Open Orders & Trades").';
-        } else if (lastMessage.toLowerCase().includes('otp')) {
-          description = 'This API key has 2FA enabled. Provide the One-Time Password field.';
-        }
-        throw new NodeOperationError(this.getNode(), 'Kraken API error: ' + lastMessage, {
-          itemIndex,
-          description,
-        });
-      }
-
-      return response?.result ?? {};
-    }
-
-    throw new NodeOperationError(
-      this.getNode(),
-      'Kraken API error: ' + (lastMessage || 'request failed after retries'),
-      { itemIndex },
-    );
-  };
-
-  for (let i = 0; i < items.length; i++) {
-    try {
-      const results: any[] = [];
-
-      switch (operation) {
-        case 'getAll': {
-          const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
-          const limit = returnAll ? 0 : (this.getNodeParameter('limit', i, 50) as number);
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-
-          const params: Record<string, any> = {};
-          if (additionalFields.type) params.type = additionalFields.type;
-          if (additionalFields.trades !== undefined) params.trades = additionalFields.trades === true;
-          const start = toKrakenTime(additionalFields.start);
-          if (start !== undefined) params.start = start;
-          const end = toKrakenTime(additionalFields.end);
-          if (end !== undefined) params.end = end;
-          if (additionalFields.consolidateTaker !== undefined) {
-            params.consolidate_taker = additionalFields.consolidateTaker === true;
-          }
-          if (additionalFields.ledgers !== undefined) params.ledgers = additionalFields.ledgers === true;
-          if (additionalFields.otp) params.otp = additionalFields.otp;
-
-          let ofs = returnAll ? 0 : Number(additionalFields.offset ?? 0) || 0;
-          const maxPages = 10000;
-          for (let page = 0; page < maxPages; page++) {
-            const result = await privateRequest('TradesHistory', { ...params, ofs }, i) as any;
-            const trades: Record<string, any> = result?.trades ?? {};
-            const entries = Object.keys(trades);
-            for (const txid of entries) {
-              results.push({ txid, ...trades[txid] });
-              if (!returnAll && results.length >= limit) break;
-            }
-            const count = Number(result?.count ?? 0);
-            ofs += entries.length;
-            if (entries.length === 0) break;
-            if (!returnAll && results.length >= limit) break;
-            if (ofs >= count) break;
-          }
-          break;
-        }
-
-        case 'get': {
-          const txidInput = this.getNodeParameter('txid', i) as string;
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const txids = splitList(txidInput);
-          if (txids.length === 0) {
-            throw new NodeOperationError(this.getNode(), 'At least one trade ID is required', { itemIndex: i });
-          }
-          if (txids.length > 20) {
-            throw new NodeOperationError(
-              this.getNode(),
-              'Kraken allows querying a maximum of 20 trade IDs per request (received ' + txids.length + ')',
-              { itemIndex: i },
-            );
-          }
-          const params: Record<string, any> = { txid: txids.join(',') };
-          if (additionalFields.trades !== undefined) params.trades = additionalFields.trades === true;
-          if (additionalFields.otp) params.otp = additionalFields.otp;
-
-          const result = await privateRequest('QueryTrades', params, i) as any;
-          for (const txid of Object.keys(result ?? {})) {
-            results.push({ txid, ...result[txid] });
-          }
-          break;
-        }
-
-        case 'getOpenPositions': {
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const params: Record<string, any> = {};
-          const txids = splitList(additionalFields.txid);
-          if (txids.length > 0) params.txid = txids.join(',');
-          if (additionalFields.docalcs !== undefined) params.docalcs = additionalFields.docalcs === true;
-          if (additionalFields.consolidation) params.consolidation = additionalFields.consolidation;
-          if (additionalFields.otp) params.otp = additionalFields.otp;
-
-          const result = await privateRequest('OpenPositions', params, i) as any;
-          if (Array.isArray(result)) {
-            for (const position of result) results.push(position);
-          } else {
-            for (const positionId of Object.keys(result ?? {})) {
-              results.push({ positionId, ...result[positionId] });
-            }
-          }
-          break;
-        }
-
-        case 'getVolume': {
-          const pairInput = this.getNodeParameter('pair', i, '') as string;
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const params: Record<string, any> = {};
-          const pairs = splitList(pairInput).map((p: string) => p.toUpperCase());
-          if (pairs.length > 0) params.pair = pairs.join(',');
-          if (additionalFields.otp) params.otp = additionalFields.otp;
-
-          const result = await privateRequest('TradeVolume', params, i) as any;
-          results.push(result ?? {});
-          break;
-        }
-
-        default:
-          throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation, { itemIndex: i });
-      }
-
-      for (const entry of results) {
-        returnData.push({ json: entry, pairedItem: { item: i } });
-      }
-    } catch (error: any) {
-      if (this.continueOnFail()) {
-        returnData.push({ json: { error: error.message }, pairedItem: { item: i } });
-      } else {
-        throw error;
-      }
-    }
-  }
-
-  return returnData;
-}
-
-let krakenAccountLastNonce = 0;
-
-function getKrakenAccountNonce(): string {
-  // Strictly increasing nonce (microsecond resolution, monotonic within this process)
+function getKrakenLedgerNonce(): string {
+  // Microsecond-resolution, strictly increasing nonce within this process
   let nonce = Date.now() * 1000;
-  if (nonce <= krakenAccountLastNonce) {
-    nonce = krakenAccountLastNonce + 1;
+  if (nonce <= krakenLedgerLastNonce) {
+    nonce = krakenLedgerLastNonce + 1;
   }
-  krakenAccountLastNonce = nonce;
+  krakenLedgerLastNonce = nonce;
   return String(nonce);
 }
 
-async function krakenAccountPrivateRequest(
+function krakenLedgerSign(path: string, nonce: string, postData: string, secret: string): string {
+  const sha256Hash = crypto.createHash('sha256').update(nonce + postData).digest();
+  const secretBuffer = Buffer.from(secret, 'base64');
+  const hmac = crypto.createHmac('sha512', secretBuffer);
+  hmac.update(Buffer.concat([Buffer.from(path, 'utf8'), sha256Hash]));
+  return hmac.digest('base64');
+}
+
+function krakenLedgerNormalizeTime(value: any): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const str = String(value).trim();
+  if (str === '') return undefined;
+  if (/^\d+(\.\d+)?$/.test(str)) {
+    const num = Number(str);
+    // Treat millisecond timestamps as ms and convert to seconds
+    if (num > 100000000000) return String(Math.floor(num / 1000));
+    return str;
+  }
+  // Ledger IDs look like XXXXXX-XXXXX-XXXXXX
+  if (/^[A-Z0-9]{6}-[A-Z0-9]{5}-[A-Z0-9]{6}$/i.test(str)) return str;
+  const parsed = Date.parse(str);
+  if (!isNaN(parsed)) return String(Math.floor(parsed / 1000));
+  return str;
+}
+
+function krakenLedgerFlatten(ledger: any, idKey: string): any[] {
+  if (!ledger || typeof ledger !== 'object') return [];
+  return Object.keys(ledger).map((id: string) => ({ [idKey]: id, ...(ledger[id] as any) }));
+}
+
+async function krakenLedgerPrivateRequest(
   this: IExecuteFunctions,
   credentials: any,
   endpoint: string,
   params: Record<string, any>,
   itemIndex: number,
+  otpOverride: string,
 ): Promise<any> {
   const baseUrl = String(credentials.baseUrl || 'https://api.kraken.com/0').replace(/\/+$/, '');
-  const url = baseUrl + '/private/' + endpoint;
-  const uriPath = new URL(url).pathname;
-
-  const apiKey: string = credentials.apiKey;
-  const apiSecret: string = credentials.apiSecret || credentials.privateKey || credentials.secret;
+  const apiKey = credentials.apiKey as string;
+  const apiSecret = (credentials.apiSecret || credentials.privateKey || credentials.secretKey) as string;
 
   if (!apiKey || !apiSecret) {
-    throw new NodeOperationError(
-      this.getNode(),
-      'Kraken API Key and Private Key (API secret) are required in the credentials',
-      { itemIndex },
-    );
+    throw new NodeOperationError(this.getNode(), 'Kraken credentials are missing the API key or private key (API secret)', { itemIndex });
   }
 
-  const nonce = getKrakenAccountNonce();
-  const bodyParams = new URLSearchParams();
-  bodyParams.append('nonce', nonce);
+  const url = baseUrl + endpoint;
+  let uriPath: string;
+  try {
+    uriPath = new URL(url).pathname;
+  } catch (error: any) {
+    throw new NodeOperationError(this.getNode(), 'Invalid Kraken base URL: ' + baseUrl, { itemIndex });
+  }
+
+  const nonce = getKrakenLedgerNonce();
+  const body = new URLSearchParams();
+  body.append('nonce', nonce);
+  const otp = otpOverride || credentials.otp;
+  if (otp) body.append('otp', String(otp));
   for (const key of Object.keys(params)) {
     const value = params[key];
-    if (value !== undefined && value !== null && value !== '') {
-      bodyParams.append(key, String(value));
-    }
+    if (value === undefined || value === null || value === '') continue;
+    body.append(key, typeof value === 'boolean' ? (value ? 'true' : 'false') : String(value));
   }
-  const postData = bodyParams.toString();
-
-  // API-Sign = base64(HMAC-SHA512(base64decode(secret), uriPath + SHA256(nonce + postData)))
-  const sha256Hash = crypto.createHash('sha256').update(nonce + postData).digest();
-  const signature = crypto
-    .createHmac('sha512', Buffer.from(apiSecret, 'base64'))
-    .update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256Hash]))
-    .digest('base64');
+  const postData = body.toString();
+  const signature = krakenLedgerSign(uriPath, nonce, postData, apiSecret);
 
   const options: any = {
     method: 'POST',
@@ -3596,370 +3920,152 @@ async function krakenAccountPrivateRequest(
       'API-Sign': signature,
       'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
       Accept: 'application/json',
-    },
-    body: postData,
-  };
-
-  let response = await this.helpers.httpRequest(options) as any;
-
-  if (typeof response === 'string') {
-    try {
-      response = JSON.parse(response) as any;
-    } catch (error: any) {
-      throw new NodeOperationError(
-        this.getNode(),
-        'Unable to parse Kraken API response: ' + error.message,
-        { itemIndex },
-      );
-    }
-  }
-
-  if (response && Array.isArray(response.error) && response.error.length > 0) {
-    const errorText = response.error.join(', ');
-    let hint = '';
-    if (errorText.includes('EAPI:Invalid nonce')) {
-      hint = ' (Nonce error: avoid running parallel executions with the same API key, or increase the nonce window on the key)';
-    }
-    throw new NodeOperationError(this.getNode(), 'Kraken API error: ' + errorText + hint, { itemIndex });
-  }
-
-  return response && response.result !== undefined ? response.result : response;
-}
-
-async function executeAccountOperations(
-  this: IExecuteFunctions,
-  items: INodeExecutionData[],
-): Promise<INodeExecutionData[]> {
-  const returnData: INodeExecutionData[] = [];
-  const operation = this.getNodeParameter('operation', 0) as string;
-  const credentials = await this.getCredentials('krakenexchangeApi') as any;
-
-  for (let i = 0; i < items.length; i++) {
-    try {
-      let result: any;
-      const accountOptions = this.getNodeParameter('accountOptions', i, {}) as any;
-      const params: Record<string, any> = {};
-      if (accountOptions && accountOptions.otp) {
-        params.otp = accountOptions.otp;
-      }
-
-      switch (operation) {
-        case 'getBalance': {
-          result = await krakenAccountPrivateRequest.call(this, credentials, 'Balance', params, i) as any;
-          break;
-        }
-        case 'getExtendedBalance': {
-          result = await krakenAccountPrivateRequest.call(this, credentials, 'BalanceEx', params, i) as any;
-          break;
-        }
-        case 'getTradeBalance': {
-          const asset = this.getNodeParameter('tradeBalanceAsset', i, 'ZUSD') as string;
-          if (asset) {
-            params.asset = asset.trim();
-          }
-          result = await krakenAccountPrivateRequest.call(this, credentials, 'TradeBalance', params, i) as any;
-          break;
-        }
-        case 'createSubaccount': {
-          const username = this.getNodeParameter('subaccountUsername', i) as string;
-          const email = this.getNodeParameter('subaccountEmail', i) as string;
-          if (!username || !email) {
-            throw new NodeOperationError(this.getNode(), 'Username and Email are required to create a subaccount', { itemIndex: i });
-          }
-          params.username = username.trim();
-          params.email = email.trim();
-          result = await krakenAccountPrivateRequest.call(this, credentials, 'CreateSubaccount', params, i) as any;
-          break;
-        }
-        case 'transferToSubaccount': {
-          const asset = this.getNodeParameter('transferAsset', i) as string;
-          const amount = this.getNodeParameter('transferAmount', i) as string;
-          const from = this.getNodeParameter('transferFrom', i) as string;
-          const to = this.getNodeParameter('transferTo', i) as string;
-          if (!asset || !amount || !from || !to) {
-            throw new NodeOperationError(this.getNode(), 'Asset, Amount, From and To are required for an account transfer', { itemIndex: i });
-          }
-          if (isNaN(Number(amount)) || Number(amount) <= 0) {
-            throw new NodeOperationError(this.getNode(), 'Amount must be a positive number', { itemIndex: i });
-          }
-          params.asset = asset.trim();
-          params.amount = String(amount).trim();
-          params.from = from.trim();
-          params.to = to.trim();
-          result = await krakenAccountPrivateRequest.call(this, credentials, 'AccountTransfer', params, i) as any;
-          break;
-        }
-        case 'getWebSocketsToken': {
-          result = await krakenAccountPrivateRequest.call(this, credentials, 'GetWebSocketsToken', params, i) as any;
-          break;
-        }
-        default:
-          throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation, { itemIndex: i });
-      }
-
-      if (result === null || result === undefined || typeof result !== 'object' || Array.isArray(result)) {
-        result = { success: true, result };
-      }
-
-      returnData.push({ json: result, pairedItem: { item: i } });
-    } catch (error: any) {
-      if (this.continueOnFail()) {
-        returnData.push({ json: { error: error.message }, pairedItem: { item: i } });
-      } else {
-        throw error;
-      }
-    }
-  }
-
-  return returnData;
-}
-
-let ledgerKrakenLastNonce = 0;
-
-function ledgerKrakenGenerateNonce(): string {
-  // Strictly increasing nonce (microsecond resolution) within this process.
-  let nonce = Date.now() * 1000;
-  if (nonce <= ledgerKrakenLastNonce) {
-    nonce = ledgerKrakenLastNonce + 1;
-  }
-  ledgerKrakenLastNonce = nonce;
-  return String(nonce);
-}
-
-function ledgerKrakenNormalizeTime(value: any): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  const str = String(value).trim();
-  if (str === '') return undefined;
-  if (/^\d+(\.\d+)?$/.test(str)) return str;
-  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
-    const parsed = Date.parse(str);
-    if (!isNaN(parsed)) return String(Math.floor(parsed / 1000));
-  }
-  // Otherwise treat as a ledger ID
-  return str;
-}
-
-async function ledgerKrakenPrivateRequest(
-  this: IExecuteFunctions,
-  credentials: any,
-  endpoint: string,
-  params: Record<string, any>,
-  itemIndex: number,
-): Promise<any> {
-  const baseUrl = String(credentials.baseUrl || 'https://api.kraken.com/0').replace(/\/+$/, '');
-  let basePath = '';
-  try {
-    basePath = new URL(baseUrl).pathname.replace(/\/+$/, '');
-  } catch (error: any) {
-    throw new NodeOperationError(this.getNode(), 'Invalid Kraken base URL: ' + baseUrl, { itemIndex });
-  }
-
-  if (!credentials.apiKey || !credentials.apiSecret) {
-    throw new NodeOperationError(this.getNode(), 'Kraken API key and API secret are required', { itemIndex });
-  }
-
-  const secret = Buffer.from(String(credentials.apiSecret), 'base64');
-  if (secret.length === 0) {
-    throw new NodeOperationError(this.getNode(), 'Kraken API secret must be a valid base64 string', { itemIndex });
-  }
-
-  const uriPath = basePath + '/private/' + endpoint;
-  const nonce = ledgerKrakenGenerateNonce();
-
-  const body = new URLSearchParams();
-  body.append('nonce', nonce);
-
-  const otp = params.otp !== undefined && params.otp !== '' ? params.otp : credentials.otp;
-  for (const key of Object.keys(params)) {
-    if (key === 'otp') continue;
-    const value = params[key];
-    if (value === undefined || value === null || value === '') continue;
-    body.append(key, String(value));
-  }
-  if (otp !== undefined && otp !== null && String(otp) !== '') {
-    body.append('otp', String(otp));
-  }
-
-  const postData = body.toString();
-
-  const sha256Digest = createHash('sha256').update(nonce + postData).digest();
-  const signature = createHmac('sha512', secret)
-    .update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256Digest]))
-    .digest('base64');
-
-  const options: any = {
-    method: 'POST',
-    url: baseUrl + '/private/' + endpoint,
-    headers: {
-      'API-Key': String(credentials.apiKey),
-      'API-Sign': signature,
-      'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
       'User-Agent': 'n8n-nodes-kraken-exchange',
     },
+    // Sent exactly as signed — no re-serialization
     body: postData,
+    json: false,
   };
 
   let response: any;
   try {
     response = await this.helpers.httpRequest(options) as any;
   } catch (error: any) {
-    const apiBody = error?.response?.body ?? error?.response?.data;
-    let detail = '';
-    if (apiBody) {
-      try {
-        const parsed = typeof apiBody === 'string' ? JSON.parse(apiBody) : apiBody;
-        if (Array.isArray(parsed?.error) && parsed.error.length > 0) detail = parsed.error.join(', ');
-      } catch (parseError: any) {
-        detail = String(apiBody);
-      }
-    }
-    throw new NodeOperationError(
-      this.getNode(),
-      'Kraken request failed: ' + (detail || error.message || 'Unknown error'),
-      { itemIndex },
-    );
+    throw new NodeApiError(this.getNode(), error as any, { itemIndex });
   }
 
   if (typeof response === 'string') {
     try {
       response = JSON.parse(response) as any;
     } catch (error: any) {
-      throw new NodeOperationError(this.getNode(), 'Invalid JSON response from Kraken: ' + response.slice(0, 200), { itemIndex });
+      throw new NodeOperationError(this.getNode(), 'Kraken returned a non-JSON response: ' + response.slice(0, 200), { itemIndex });
     }
   }
 
-  if (response && Array.isArray(response.error) && response.error.length > 0) {
-    const message = response.error.join(', ');
-    let description: string | undefined;
+  const errors: string[] = Array.isArray(response?.error) ? response.error : [];
+  if (errors.length > 0) {
+    const message = errors.join('; ');
+    let description = 'Kraken API returned an error';
     if (message.includes('Invalid nonce')) {
-      description = 'Kraken requires a strictly increasing nonce per API key. Avoid running parallel workflows with the same API key, or increase the nonce window in your Kraken API key settings.';
+      description = 'Nonce was not strictly increasing. Avoid running parallel executions that share the same API key, or increase the nonce window on the key.';
     } else if (message.includes('Invalid key') || message.includes('Invalid signature')) {
-      description = 'Check that the API key and base64 API secret in the credentials are correct.';
+      description = 'Check that the API key and private key are correct and that the private key is the base64 secret from Kraken.';
     } else if (message.includes('Permission denied')) {
-      description = 'The API key needs the "Query Ledger Entries" permission.';
+      description = 'The API key lacks the "Query Ledger Entries" permission.';
     } else if (message.includes('Rate limit')) {
-      description = 'Kraken API rate limit exceeded. Ledger queries cost extra rate-limit points; retry later.';
-    } else if (message.toLowerCase().includes('otp')) {
-      description = 'This API key has 2FA enabled. Provide the one-time password (OTP).';
+      description = 'API rate counter exceeded. Ledger queries cost +2 per call; reduce frequency or page size.';
+    } else if (message.includes('otp') || message.includes('OTP')) {
+      description = 'The API key has 2FA enabled. Provide a valid one-time password.';
     }
-    throw new NodeOperationError(this.getNode(), 'Kraken API error: ' + message, { itemIndex, description });
+    throw new NodeApiError(this.getNode(), response as any, { message, description, itemIndex });
   }
 
-  return (response && response.result !== undefined ? response.result : {}) as any;
+  return response?.result ?? {};
 }
 
-function ledgerKrakenMapEntries(ledgerMap: any): any[] {
-  if (!ledgerMap || typeof ledgerMap !== 'object') return [];
-  return Object.keys(ledgerMap).map((id: string) => ({ ledger_id: id, ...(ledgerMap[id] as any) }));
-}
-
-async function executeLedgerOperations(
+export async function executeLedgerOperations(
   this: IExecuteFunctions,
   items: INodeExecutionData[],
 ): Promise<INodeExecutionData[]> {
   const returnData: INodeExecutionData[] = [];
   const operation = this.getNodeParameter('operation', 0) as string;
   const credentials = await this.getCredentials('krakenexchangeApi') as any;
-  const PAGE_SIZE = 50;
 
   for (let i = 0; i < items.length; i++) {
     try {
-      const splitIntoItems = this.getNodeParameter('splitIntoItems', i, true) as boolean;
+      const options = this.getNodeParameter('options', i, {}) as any;
+      const otp = (options.otp as string) || '';
+      const splitIntoItems = options.splitIntoItems !== false;
 
       switch (operation) {
+        case 'get': {
+          const ledgerIdsRaw = this.getNodeParameter('ledgerIds', i) as string;
+          const trades = this.getNodeParameter('trades', i, false) as boolean;
+          const ids = String(ledgerIdsRaw || '')
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter((s: string) => s.length > 0);
+
+          if (ids.length === 0) {
+            throw new NodeOperationError(this.getNode(), 'At least one ledger ID is required', { itemIndex: i });
+          }
+          if (ids.length > 20) {
+            throw new NodeOperationError(this.getNode(), 'A maximum of 20 ledger IDs can be queried at once (received ' + ids.length + ')', { itemIndex: i });
+          }
+
+          const params: Record<string, any> = { id: ids.join(',') };
+          if (trades) params.trades = true;
+
+          const result = await krakenLedgerPrivateRequest.call(this, credentials, '/private/QueryLedgers', params, i, otp) as any;
+
+          if (splitIntoItems) {
+            const entries = krakenLedgerFlatten(result, 'ledgerId');
+            for (const entry of entries) {
+              returnData.push({ json: entry, pairedItem: { item: i } });
+            }
+          } else {
+            returnData.push({ json: result, pairedItem: { item: i } });
+          }
+          break;
+        }
+
         case 'getAll': {
           const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
-          const limit = returnAll ? 0 : (this.getNodeParameter('limit', i, 50) as number);
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
+          const limit = returnAll ? Infinity : (this.getNodeParameter('limit', i, 50) as number);
+          const filters = this.getNodeParameter('filters', i, {}) as any;
 
           const baseParams: Record<string, any> = {};
-          if (additionalFields.asset) {
-            baseParams.asset = String(additionalFields.asset)
+          if (filters.asset) {
+            baseParams.asset = String(filters.asset)
               .split(',')
-              .map((a: string) => a.trim())
-              .filter((a: string) => a !== '')
+              .map((s: string) => s.trim())
+              .filter((s: string) => s.length > 0)
               .join(',');
           }
-          if (additionalFields.aclass) baseParams.aclass = additionalFields.aclass;
-          if (additionalFields.type && additionalFields.type !== 'all') baseParams.type = additionalFields.type;
-          const start = ledgerKrakenNormalizeTime(additionalFields.start);
+          if (filters.aclass) baseParams.aclass = filters.aclass;
+          if (filters.type) baseParams.type = filters.type;
+          const start = krakenLedgerNormalizeTime(filters.start);
           if (start !== undefined) baseParams.start = start;
-          const end = ledgerKrakenNormalizeTime(additionalFields.end);
+          const end = krakenLedgerNormalizeTime(filters.end);
           if (end !== undefined) baseParams.end = end;
-          const withoutCount = additionalFields.without_count === true;
-          if (withoutCount) baseParams.without_count = 'true';
-          if (additionalFields.otp) baseParams.otp = additionalFields.otp;
+          const withoutCount = filters.without_count === true;
+          if (withoutCount) baseParams.without_count = true;
 
-          let offset = Number(additionalFields.ofs) > 0 ? Math.floor(Number(additionalFields.ofs)) : 0;
-          let collected: any[] = [];
-          let total: number | undefined;
+          let offset = Number(filters.ofs) || 0;
+          const collected: any[] = [];
+          let rawResult: any = { ledger: {}, count: undefined };
+          const pageSize = 50;
+          // Safety cap to avoid runaway loops
           const maxPages = 10000;
 
           for (let page = 0; page < maxPages; page++) {
-            const params: Record<string, any> = { ...baseParams };
-            if (offset > 0) params.ofs = offset;
+            const params: Record<string, any> = { ...baseParams, ofs: offset };
+            const result = await krakenLedgerPrivateRequest.call(this, credentials, '/private/Ledgers', params, i, otp) as any;
+            const ledger = (result?.ledger || {}) as any;
+            const entries = krakenLedgerFlatten(ledger, 'ledgerId');
 
-            const result = await ledgerKrakenPrivateRequest.call(this, credentials, 'Ledgers', params, i) as any;
-            const entries = ledgerKrakenMapEntries(result.ledger);
-            if (typeof result.count === 'number') total = result.count;
+            if (result?.count !== undefined) rawResult.count = result.count;
+            for (const entry of entries) {
+              if (collected.length >= limit) break;
+              collected.push(entry);
+              rawResult.ledger[entry.ledgerId] = ledger[entry.ledgerId];
+            }
 
-            collected = collected.concat(entries);
             offset += entries.length;
+            const total = result?.count !== undefined ? Number(result.count) : undefined;
 
+            if (collected.length >= limit) break;
             if (entries.length === 0) break;
-            if (!returnAll && collected.length >= limit) break;
-            if (total !== undefined && !withoutCount && offset >= total) break;
-            if (entries.length < PAGE_SIZE) break;
+            if (entries.length < pageSize) break;
+            if (total !== undefined && !isNaN(total) && offset >= total) break;
           }
-
-          if (!returnAll) collected = collected.slice(0, limit);
 
           if (splitIntoItems) {
             for (const entry of collected) {
               returnData.push({ json: entry, pairedItem: { item: i } });
             }
           } else {
-            const output: any = { ledger: collected, returned: collected.length };
-            if (total !== undefined) output.count = total;
-            returnData.push({ json: output, pairedItem: { item: i } });
-          }
-          break;
-        }
-
-        case 'get': {
-          const ledgerIdsRaw = this.getNodeParameter('ledgerIds', i) as string;
-          const trades = this.getNodeParameter('trades', i, false) as boolean;
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-
-          const ids = String(ledgerIdsRaw || '')
-            .split(',')
-            .map((id: string) => id.trim())
-            .filter((id: string) => id !== '');
-
-          if (ids.length === 0) {
-            throw new NodeOperationError(this.getNode(), 'At least one ledger ID is required', { itemIndex: i });
-          }
-          if (ids.length > 20) {
-            throw new NodeOperationError(
-              this.getNode(),
-              'A maximum of 20 ledger IDs can be queried at once (received ' + ids.length + ')',
-              { itemIndex: i },
-            );
-          }
-
-          const params: Record<string, any> = { id: ids.join(',') };
-          if (trades) params.trades = 'true';
-          if (additionalFields.otp) params.otp = additionalFields.otp;
-
-          const result = await ledgerKrakenPrivateRequest.call(this, credentials, 'QueryLedgers', params, i) as any;
-          const entries = ledgerKrakenMapEntries(result);
-
-          if (splitIntoItems) {
-            for (const entry of entries) {
-              returnData.push({ json: entry, pairedItem: { item: i } });
-            }
-          } else {
-            returnData.push({ json: { ledger: entries, returned: entries.length }, pairedItem: { item: i } });
+            returnData.push({ json: rawResult, pairedItem: { item: i } });
           }
           break;
         }
@@ -3979,57 +4085,41 @@ async function executeLedgerOperations(
   return returnData;
 }
 
-const FUNDING_KRAKEN_MAX_PAGES = 1000;
-let fundingKrakenLastNonce = 0;
+let depositLastNonce = 0;
 
-/**
- * Generates a strictly increasing nonce (microsecond resolution) for this process.
- * Note: parallel executions in different processes using the same API key can still
- * collide and produce "EAPI:Invalid nonce" - use a dedicated API key per workflow if needed.
- */
-function fundingKrakenNonce(): string {
-  const now = Date.now() * 1000;
-  fundingKrakenLastNonce = now > fundingKrakenLastNonce ? now : fundingKrakenLastNonce + 1;
-  return fundingKrakenLastNonce.toString();
+function depositGenerateNonce(): string {
+  // Microsecond-resolution nonce, forced to be strictly increasing within this process.
+  let nonce = Date.now() * 1000;
+  if (nonce <= depositLastNonce) {
+    nonce = depositLastNonce + 1;
+  }
+  depositLastNonce = nonce;
+  return String(nonce);
 }
 
-function fundingKrakenEncodeBody(params: Record<string, any>): string {
-  return Object.keys(params)
-    .filter((k: string) => params[k] !== undefined && params[k] !== null && params[k] !== '')
-    .map((k: string) => encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k])))
-    .join('&');
-}
-
-function fundingKrakenToTimestamp(value: any): string | undefined {
-  if (value === undefined || value === null) return undefined;
+function depositToUnixTimestamp(value: any): string | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
   const str = String(value).trim();
-  if (str === '') return undefined;
-  if (/^\d+(\.\d+)?$/.test(str)) return str;
+  if (/^\d+(\.\d+)?$/.test(str)) {
+    return str;
+  }
   const ms = Date.parse(str);
   if (isNaN(ms)) {
-    throw new Error('Invalid date/timestamp value: "' + str + '". Use a Unix timestamp in seconds or an ISO 8601 date.');
+    return undefined;
   }
-  return Math.floor(ms / 1000).toString();
+  return String(Math.floor(ms / 1000));
 }
 
-function fundingKrakenExtractList(result: any): { list: any[]; nextCursor?: string } {
-  if (Array.isArray(result)) return { list: result };
-  if (result && typeof result === 'object') {
-    const nextCursor =
-      typeof result.next_cursor === 'string' && result.next_cursor !== '' ? result.next_cursor : undefined;
-    const knownKeys = ['deposit', 'deposits', 'withdrawals', 'withdrawal', 'items', 'data'];
-    for (const key of knownKeys) {
-      if (Array.isArray(result[key])) return { list: result[key], nextCursor };
-    }
-    for (const key of Object.keys(result)) {
-      if (Array.isArray(result[key])) return { list: result[key], nextCursor };
-    }
-    return { list: [], nextCursor };
+function depositPushResults(
+  returnData: INodeExecutionData[],
+  result: any,
+  itemIndex: number,
+): void {
+  if (result === undefined || result === null) {
+    return;
   }
-  return { list: [] };
-}
-
-function fundingKrakenPushResult(returnData: INodeExecutionData[], result: any, itemIndex: number): void {
   if (Array.isArray(result)) {
     for (const entry of result) {
       const json = entry !== null && typeof entry === 'object' ? entry : { value: entry };
@@ -4037,99 +4127,121 @@ function fundingKrakenPushResult(returnData: INodeExecutionData[], result: any, 
     }
     return;
   }
-  if (result !== null && typeof result === 'object') {
+  if (typeof result === 'object') {
     returnData.push({ json: result, pairedItem: { item: itemIndex } });
     return;
   }
-  returnData.push({ json: { result }, pairedItem: { item: itemIndex } });
+  returnData.push({ json: { value: result }, pairedItem: { item: itemIndex } });
 }
 
-async function fundingKrakenRequest(
+function depositExtractStatusPage(result: any): { deposits: any[]; nextCursor: string | undefined } {
+  if (Array.isArray(result)) {
+    return { deposits: result, nextCursor: undefined };
+  }
+  if (result && typeof result === 'object') {
+    const deposits: any[] = Array.isArray(result.deposit) ? result.deposit : [];
+    const rawCursor: any = result.next_cursor;
+    const nextCursor =
+      rawCursor !== undefined && rawCursor !== null && rawCursor !== false && rawCursor !== ''
+        ? String(rawCursor)
+        : undefined;
+    return { deposits, nextCursor };
+  }
+  return { deposits: [], nextCursor: undefined };
+}
+
+async function depositKrakenRequest(
   this: IExecuteFunctions,
   credentials: any,
   endpoint: string,
   params: Record<string, any>,
-  itemIndex: number,
 ): Promise<any> {
-  if (!credentials || !credentials.apiKey) {
-    throw new NodeOperationError(this.getNode(), 'Kraken API key is missing from the credentials', { itemIndex });
+  const apiKey: string | undefined = credentials.apiKey;
+  const apiSecret: string | undefined =
+    credentials.apiSecret ?? credentials.privateKey ?? credentials.secret;
+  if (!apiKey || !apiSecret) {
+    throw new NodeOperationError(
+      this.getNode(),
+      'Kraken API key and API secret (private key) must be set in the credentials',
+    );
   }
 
-  const baseUrl = String(credentials.baseUrl || 'https://api.kraken.com')
-    .trim()
-    .replace(/\/+$/, '')
-    .replace(/\/0$/, '');
-  const path = '/0/private/' + endpoint;
-  const nonce = fundingKrakenNonce();
-  const body = fundingKrakenEncodeBody({ nonce, ...params });
+  const baseUrl = String(credentials.baseUrl || 'https://api.kraken.com/0').replace(/\/+$/, '');
+  const url = baseUrl + '/private/' + endpoint;
+  const uriPath = new URL(url).pathname;
 
-  const secret = String(credentials.apiSecret || credentials.privateKey || credentials.secret || '');
-  const sha256 = crypto.createHash('sha256').update(nonce + body).digest();
+  const nonce = depositGenerateNonce();
+  const form = new URLSearchParams();
+  form.append('nonce', nonce);
+
+  const finalParams: Record<string, any> = { ...params };
+  if ((finalParams.otp === undefined || finalParams.otp === '') && credentials.otp) {
+    finalParams.otp = credentials.otp;
+  }
+  for (const [key, value] of Object.entries(finalParams)) {
+    if (value === undefined || value === null || value === '') continue;
+    form.append(key, typeof value === 'boolean' ? (value ? 'true' : 'false') : String(value));
+  }
+
+  // The body must be sent exactly as signed.
+  const postData = form.toString();
+  const sha256Digest = crypto.createHash('sha256').update(nonce + postData).digest();
   const signature = crypto
-    .createHmac('sha512', Buffer.from(secret, 'base64'))
-    .update(Buffer.concat([Buffer.from(path, 'utf8'), sha256]))
+    .createHmac('sha512', Buffer.from(String(apiSecret), 'base64'))
+    .update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256Digest]))
     .digest('base64');
 
   const options: any = {
     method: 'POST',
-    url: baseUrl + path,
+    url,
     headers: {
-      'API-Key': String(credentials.apiKey),
+      'API-Key': apiKey,
       'API-Sign': signature,
       'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
       Accept: 'application/json',
-      'User-Agent': 'n8n-nodes-kraken-exchange',
     },
-    body,
+    body: postData,
   };
 
   let response: any;
   try {
     response = await this.helpers.httpRequest(options) as any;
   } catch (error: any) {
-    let detail: any = error?.response?.body ?? error?.response?.data;
-    if (typeof detail === 'string') {
-      try {
-        detail = JSON.parse(detail);
-      } catch (parseError: any) {
-        // keep raw string
-      }
-    }
-    if (detail && Array.isArray(detail.error) && detail.error.length > 0) {
-      throw new NodeOperationError(this.getNode(), 'Kraken API error: ' + detail.error.join(', '), { itemIndex });
-    }
-    throw new NodeOperationError(
-      this.getNode(),
-      'Kraken API request to ' + endpoint + ' failed: ' + (error?.message || 'Unknown error'),
-      { itemIndex },
-    );
+    throw new NodeApiError(this.getNode(), error as any);
   }
 
-  let parsed: any = response;
   if (typeof response === 'string') {
     try {
-      parsed = JSON.parse(response) as any;
+      response = JSON.parse(response) as any;
     } catch (error: any) {
-      throw new NodeOperationError(this.getNode(), 'Kraken API returned a non-JSON response for ' + endpoint, {
-        itemIndex,
+      throw new NodeApiError(this.getNode(), { body: response } as any, {
+        message: 'Kraken returned a non-JSON response',
       });
     }
   }
 
-  if (!parsed || typeof parsed !== 'object') {
-    throw new NodeOperationError(this.getNode(), 'Kraken API returned an empty response for ' + endpoint, {
-      itemIndex,
-    });
+  if (response && Array.isArray(response.error) && response.error.length > 0) {
+    const message = response.error.join('; ');
+    let description: string | undefined;
+    if (message.includes('EAPI:Invalid nonce')) {
+      description =
+        'Kraken requires a strictly increasing nonce per API key. Avoid running executions in parallel with the same API key, or use a separate API key per workflow.';
+    } else if (message.includes('EAPI:Invalid signature')) {
+      description = 'Check that the API secret in the credentials is the exact base64 private key from Kraken.';
+    } else if (message.includes('EAPI:Invalid key')) {
+      description = 'Check that the API key in the credentials is correct and active.';
+    } else if (message.includes('EGeneral:Permission denied')) {
+      description = 'The API key lacks the required permission (e.g. "Query Funds" / "Deposit Funds").';
+    } else if (message.toLowerCase().includes('otp')) {
+      description = 'This API key has two-factor authentication enabled. Provide the Two-Factor Password (OTP).';
+    }
+    throw new NodeApiError(this.getNode(), response as any, { message, description });
   }
 
-  if (Array.isArray(parsed.error) && parsed.error.length > 0) {
-    throw new NodeOperationError(this.getNode(), 'Kraken API error: ' + parsed.error.join(', '), { itemIndex });
-  }
-
-  return parsed.result;
+  return response ? response.result : undefined;
 }
 
-async function executeFundingOperations(
+export async function executeDepositOperations(
   this: IExecuteFunctions,
   items: INodeExecutionData[],
 ): Promise<INodeExecutionData[]> {
@@ -4139,142 +4251,361 @@ async function executeFundingOperations(
 
   for (let i = 0; i < items.length; i++) {
     try {
-      const otp = String((this.getNodeParameter('otp', i, '') as string) || '').trim();
-      const baseParams: Record<string, any> = {};
-      if (otp) baseParams.otp = otp;
+      switch (operation) {
+        case 'getMethods': {
+          const asset = String(this.getNodeParameter('asset', i, '') as string).trim();
+          if (!asset) {
+            throw new NodeOperationError(this.getNode(), 'The "Asset" parameter is required', { itemIndex: i });
+          }
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
+          const result = await depositKrakenRequest.call(this, credentials, 'DepositMethods', {
+            asset,
+            aclass: additionalFields.aclass,
+            otp: additionalFields.otp,
+          }) as any;
+          depositPushResults(returnData, result, i);
+          break;
+        }
 
+        case 'getAddresses': {
+          const asset = String(this.getNodeParameter('asset', i, '') as string).trim();
+          const method = String(this.getNodeParameter('method', i, '') as string).trim();
+          if (!asset) {
+            throw new NodeOperationError(this.getNode(), 'The "Asset" parameter is required', { itemIndex: i });
+          }
+          if (!method) {
+            throw new NodeOperationError(this.getNode(), 'The "Method" parameter is required', { itemIndex: i });
+          }
+          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
+          const params: Record<string, any> = {
+            asset,
+            method,
+            otp: additionalFields.otp,
+          };
+          if (additionalFields.new === true) {
+            params.new = true;
+          }
+          if (additionalFields.amount !== undefined && additionalFields.amount !== '') {
+            params.amount = String(additionalFields.amount);
+          }
+          const result = await depositKrakenRequest.call(this, credentials, 'DepositAddresses', params) as any;
+          depositPushResults(returnData, result, i);
+          break;
+        }
+
+        case 'getAll': {
+          const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
+          const filters = this.getNodeParameter('filters', i, {}) as any;
+
+          const start = depositToUnixTimestamp(filters.start);
+          const end = depositToUnixTimestamp(filters.end);
+          if (filters.start && start === undefined) {
+            throw new NodeOperationError(this.getNode(), 'Invalid "Start" date: ' + filters.start, { itemIndex: i });
+          }
+          if (filters.end && end === undefined) {
+            throw new NodeOperationError(this.getNode(), 'Invalid "End" date: ' + filters.end, { itemIndex: i });
+          }
+
+          const baseParams: Record<string, any> = {
+            asset: filters.asset ? String(filters.asset).trim() : undefined,
+            aclass: filters.aclass,
+            method: filters.method ? String(filters.method).trim() : undefined,
+            start,
+            end,
+            otp: filters.otp,
+          };
+
+          if (returnAll) {
+            const allDeposits: any[] = [];
+            const seenCursors = new Set<string>();
+            let cursor = 'true';
+            // Pages are requested sequentially so nonces remain strictly increasing.
+            for (let page = 0; page < 1000; page++) {
+              const result = await depositKrakenRequest.call(this, credentials, 'DepositStatus', {
+                ...baseParams,
+                cursor,
+              }) as any;
+              const { deposits, nextCursor } = depositExtractStatusPage(result);
+              allDeposits.push(...deposits);
+              if (!nextCursor || deposits.length === 0 || seenCursors.has(nextCursor)) {
+                break;
+              }
+              seenCursors.add(nextCursor);
+              cursor = nextCursor;
+            }
+            depositPushResults(returnData, allDeposits, i);
+          } else {
+            const limit = this.getNodeParameter('limit', i, 50) as number;
+            const cursor = filters.cursor ? String(filters.cursor).trim() : 'true';
+            const result = await depositKrakenRequest.call(this, credentials, 'DepositStatus', {
+              ...baseParams,
+              cursor,
+              limit,
+            }) as any;
+            const { deposits, nextCursor } = depositExtractStatusPage(result);
+            const sliced: any[] = deposits.slice(0, limit);
+            if (nextCursor && sliced.length > 0) {
+              const lastIndex = sliced.length - 1;
+              const last = sliced[lastIndex];
+              sliced[lastIndex] =
+                last !== null && typeof last === 'object'
+                  ? { ...last, nextCursor }
+                  : { value: last, nextCursor };
+            }
+            depositPushResults(returnData, sliced, i);
+          }
+          break;
+        }
+
+        default:
+          throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation, { itemIndex: i });
+      }
+    } catch (error: any) {
+      if (this.continueOnFail()) {
+        const json: any = { error: error.message };
+        if (error.description) {
+          json.description = error.description;
+        }
+        returnData.push({ json, pairedItem: { item: i } });
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  return returnData;
+}
+
+let krakenWithdrawalLastNonce = 0;
+
+function krakenWithdrawalNextNonce(): string {
+  // Microsecond-resolution, strictly increasing nonce (safe integer range)
+  let nonce = Date.now() * 1000;
+  if (nonce <= krakenWithdrawalLastNonce) {
+    nonce = krakenWithdrawalLastNonce + 1;
+  }
+  krakenWithdrawalLastNonce = nonce;
+  return nonce.toString();
+}
+
+function krakenWithdrawalToUnix(value: any): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const ms = new Date(value as string).getTime();
+  if (isNaN(ms)) return String(value);
+  return Math.floor(ms / 1000).toString();
+}
+
+async function krakenWithdrawalPrivateRequest(
+  this: IExecuteFunctions,
+  credentials: any,
+  endpoint: string,
+  params: Record<string, any>,
+  otp: string,
+  itemIndex: number,
+): Promise<any> {
+  const apiKey: string = credentials.apiKey;
+  const apiSecret: string = credentials.apiSecret || credentials.privateKey || credentials.secret;
+  if (!apiKey || !apiSecret) {
+    throw new NodeOperationError(this.getNode(), 'Kraken API key and API secret are required in the credentials', { itemIndex });
+  }
+
+  const baseUrl: string = String(credentials.baseUrl || 'https://api.kraken.com/0').replace(/\/+$/, '');
+  let pathPrefix = '/0';
+  try {
+    pathPrefix = new URL(baseUrl).pathname.replace(/\/+$/, '');
+  } catch (error: any) {
+    pathPrefix = '/0';
+  }
+  const uriPath = pathPrefix + '/private/' + endpoint;
+
+  const nonce = krakenWithdrawalNextNonce();
+  const body: Record<string, string> = { nonce };
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === '') continue;
+    body[k] = typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v);
+  }
+  const effectiveOtp = otp || credentials.otp;
+  if (effectiveOtp) body.otp = String(effectiveOtp);
+
+  // Body is serialized once and sent exactly as signed
+  const postData = new URLSearchParams(body).toString();
+
+  const sha256Digest = crypto.createHash('sha256').update(nonce + postData).digest();
+  const hmac = crypto.createHmac('sha512', Buffer.from(apiSecret, 'base64'));
+  hmac.update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256Digest]));
+  const signature = hmac.digest('base64');
+
+  const options: any = {
+    method: 'POST',
+    url: baseUrl + '/private/' + endpoint,
+    headers: {
+      'API-Key': apiKey,
+      'API-Sign': signature,
+      'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+      'User-Agent': 'n8n-kraken-exchange-node',
+    },
+    body: postData,
+  };
+
+  let response = await this.helpers.httpRequest(options) as any;
+  if (typeof response === 'string') {
+    try {
+      response = JSON.parse(response) as any;
+    } catch (error: any) {
+      throw new NodeOperationError(this.getNode(), 'Unable to parse Kraken API response: ' + response, { itemIndex });
+    }
+  }
+
+  if (response && Array.isArray(response.error) && response.error.length > 0) {
+    const message: string = response.error.join(', ');
+    let description: string | undefined;
+    if (message.includes('EAPI:Invalid nonce')) {
+      description = 'Kraken rejected the nonce. Avoid running multiple executions in parallel with the same API key, or increase the nonce window for the key in your Kraken settings.';
+    } else if (message.includes('EAPI:Invalid key') || message.includes('EAPI:Invalid signature')) {
+      description = 'Check the API key and secret in your Kraken credentials.';
+    } else if (message.includes('EGeneral:Permission denied')) {
+      description = 'The API key lacks the required "Withdraw Funds" / "Query Funds" permissions.';
+    }
+    throw new NodeApiError(this.getNode(), response as any, { message, description, itemIndex } as any);
+  }
+
+  return response ? response.result : response;
+}
+
+export async function executeWithdrawalOperations(
+  this: IExecuteFunctions,
+  items: INodeExecutionData[],
+): Promise<INodeExecutionData[]> {
+  const returnData: INodeExecutionData[] = [];
+  const operation = this.getNodeParameter('operation', 0) as string;
+  const credentials = await this.getCredentials('krakenexchangeApi') as any;
+
+  const pushResult = (result: any, i: number): void => {
+    if (Array.isArray(result)) {
+      for (const entry of result) {
+        returnData.push({
+          json: (entry !== null && typeof entry === 'object') ? entry : { value: entry },
+          pairedItem: { item: i },
+        });
+      }
+    } else if (result !== null && typeof result === 'object') {
+      returnData.push({ json: result, pairedItem: { item: i } });
+    } else {
+      returnData.push({ json: { result }, pairedItem: { item: i } });
+    }
+  };
+
+  // Requests are executed sequentially to keep nonces strictly increasing
+  for (let i = 0; i < items.length; i++) {
+    try {
+      const otp = this.getNodeParameter('otp', i, '') as string;
       let result: any;
 
       switch (operation) {
-        case 'getDepositMethods': {
-          const asset = String(this.getNodeParameter('asset', i) as string).trim();
+        case 'getMethods': {
+          const asset = this.getNodeParameter('asset', i) as string;
           const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const params: Record<string, any> = { ...baseParams, asset };
-          if (additionalFields.aclass) params.aclass = additionalFields.aclass;
-          result = await fundingKrakenRequest.call(this, credentials, 'DepositMethods', params, i);
+          const params: Record<string, any> = {
+            asset,
+            aclass: additionalFields.aclass,
+            network: additionalFields.network,
+          };
+          result = await krakenWithdrawalPrivateRequest.call(this, credentials, 'WithdrawMethods', params, otp, i) as any;
           break;
         }
 
-        case 'getDepositAddresses': {
-          const asset = String(this.getNodeParameter('asset', i) as string).trim();
-          const method = String(this.getNodeParameter('method', i) as string).trim();
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const params: Record<string, any> = { ...baseParams, asset, method };
-          if (additionalFields.generateNew === true) params.new = true;
-          if (additionalFields.amount !== undefined && String(additionalFields.amount).trim() !== '') {
-            params.amount = String(additionalFields.amount).trim();
-          }
-          result = await fundingKrakenRequest.call(this, credentials, 'DepositAddresses', params, i);
+        case 'getAddresses': {
+          const filters = this.getNodeParameter('addressFilters', i, {}) as any;
+          const params: Record<string, any> = {
+            asset: filters.asset,
+            aclass: filters.aclass,
+            method: filters.method,
+            key: filters.key,
+            verified: filters.verified,
+          };
+          result = await krakenWithdrawalPrivateRequest.call(this, credentials, 'WithdrawAddresses', params, otp, i) as any;
           break;
         }
 
-        case 'getDepositStatus':
-        case 'getWithdrawStatus': {
-          const endpoint = operation === 'getDepositStatus' ? 'DepositStatus' : 'WithdrawStatus';
+        case 'getInfo': {
+          const params: Record<string, any> = {
+            asset: this.getNodeParameter('asset', i) as string,
+            key: this.getNodeParameter('withdrawKey', i) as string,
+            amount: this.getNodeParameter('amount', i) as string,
+          };
+          result = await krakenWithdrawalPrivateRequest.call(this, credentials, 'WithdrawInfo', params, otp, i) as any;
+          break;
+        }
+
+        case 'create': {
+          const createFields = this.getNodeParameter('createFields', i, {}) as any;
+          const params: Record<string, any> = {
+            asset: this.getNodeParameter('asset', i) as string,
+            key: this.getNodeParameter('withdrawKey', i) as string,
+            amount: this.getNodeParameter('amount', i) as string,
+            aclass: createFields.aclass,
+            address: createFields.address,
+            max_fee: createFields.max_fee,
+          };
+          result = await krakenWithdrawalPrivateRequest.call(this, credentials, 'Withdraw', params, otp, i) as any;
+          break;
+        }
+
+        case 'getAll': {
           const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const params: Record<string, any> = { ...baseParams };
-          if (additionalFields.asset) params.asset = String(additionalFields.asset).trim();
-          if (additionalFields.aclass) params.aclass = String(additionalFields.aclass).trim();
-          if (additionalFields.method) params.method = String(additionalFields.method).trim();
-          const start = fundingKrakenToTimestamp(additionalFields.start);
-          const end = fundingKrakenToTimestamp(additionalFields.end);
-          if (start) params.start = start;
-          if (end) params.end = end;
-          const userCursor = additionalFields.cursor ? String(additionalFields.cursor).trim() : '';
+          const limit = returnAll ? 0 : (this.getNodeParameter('limit', i, 50) as number);
+          const filters = this.getNodeParameter('statusFilters', i, {}) as any;
+          const baseParams: Record<string, any> = {
+            asset: filters.asset,
+            aclass: filters.aclass,
+            method: filters.method,
+            start: krakenWithdrawalToUnix(filters.start),
+            end: krakenWithdrawalToUnix(filters.end),
+          };
 
-          if (returnAll) {
-            const all: any[] = [];
-            let cursor: string = userCursor || 'true';
-            for (let page = 0; page < FUNDING_KRAKEN_MAX_PAGES; page++) {
-              const pageResult = await fundingKrakenRequest.call(
-                this,
-                credentials,
-                endpoint,
-                { ...params, cursor },
-                i,
-              );
-              const extracted = fundingKrakenExtractList(pageResult);
-              all.push(...extracted.list);
-              if (!extracted.nextCursor || extracted.list.length === 0 || extracted.nextCursor === cursor) break;
-              cursor = extracted.nextCursor;
+          const collected: any[] = [];
+          let cursor: string = 'true';
+          let pages = 0;
+          while (true) {
+            const params: Record<string, any> = { ...baseParams, cursor };
+            if (!returnAll) params.limit = Math.min(limit - collected.length, 500);
+            const page = await krakenWithdrawalPrivateRequest.call(this, credentials, 'WithdrawStatus', params, otp, i) as any;
+
+            let list: any[] = [];
+            let nextCursor: any;
+            if (Array.isArray(page)) {
+              list = page;
+            } else if (page && typeof page === 'object') {
+              list = (page.withdrawals || page.withdrawal || page.items || []) as any[];
+              nextCursor = page.next_cursor;
             }
-            result = all;
-          } else {
-            const limit = Number(this.getNodeParameter('limit', i, 50)) || 50;
-            const pageResult = await fundingKrakenRequest.call(
-              this,
-              credentials,
-              endpoint,
-              { ...params, cursor: userCursor || 'true', limit },
-              i,
-            );
-            result = fundingKrakenExtractList(pageResult).list.slice(0, limit);
+            collected.push(...list);
+            pages++;
+
+            if (!returnAll && collected.length >= limit) break;
+            if (!nextCursor || list.length === 0 || pages >= 1000) break;
+            cursor = String(nextCursor);
           }
+          result = returnAll ? collected : collected.slice(0, limit);
           break;
         }
 
-        case 'getWithdrawMethods': {
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const params: Record<string, any> = { ...baseParams };
-          if (additionalFields.asset) params.asset = String(additionalFields.asset).trim();
-          if (additionalFields.aclass) params.aclass = String(additionalFields.aclass).trim();
-          if (additionalFields.network) params.network = String(additionalFields.network).trim();
-          result = await fundingKrakenRequest.call(this, credentials, 'WithdrawMethods', params, i);
+        case 'delete': {
+          const asset = this.getNodeParameter('asset', i) as string;
+          const refid = this.getNodeParameter('refid', i) as string;
+          const response = await krakenWithdrawalPrivateRequest.call(this, credentials, 'WithdrawCancel', { asset, refid }, otp, i) as any;
+          result = { success: response === true || response === 'true', refid, asset, result: response };
           break;
         }
 
-        case 'getWithdrawAddresses': {
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const params: Record<string, any> = { ...baseParams };
-          if (additionalFields.asset) params.asset = String(additionalFields.asset).trim();
-          if (additionalFields.aclass) params.aclass = String(additionalFields.aclass).trim();
-          if (additionalFields.method) params.method = String(additionalFields.method).trim();
-          if (additionalFields.key) params.key = String(additionalFields.key).trim();
-          if (typeof additionalFields.verified === 'boolean') params.verified = additionalFields.verified;
-          result = await fundingKrakenRequest.call(this, credentials, 'WithdrawAddresses', params, i);
-          break;
-        }
-
-        case 'getWithdrawInfo': {
-          const asset = String(this.getNodeParameter('asset', i) as string).trim();
-          const key = String(this.getNodeParameter('key', i) as string).trim();
-          const amount = String(this.getNodeParameter('amount', i) as string).trim();
-          const params: Record<string, any> = { ...baseParams, asset, key, amount };
-          result = await fundingKrakenRequest.call(this, credentials, 'WithdrawInfo', params, i);
-          break;
-        }
-
-        case 'createWithdrawal': {
-          const asset = String(this.getNodeParameter('asset', i) as string).trim();
-          const key = String(this.getNodeParameter('key', i) as string).trim();
-          const amount = String(this.getNodeParameter('amount', i) as string).trim();
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-          const params: Record<string, any> = { ...baseParams, asset, key, amount };
-          if (additionalFields.address) params.address = String(additionalFields.address).trim();
-          if (additionalFields.maxFee !== undefined && String(additionalFields.maxFee).trim() !== '') {
-            params.max_fee = String(additionalFields.maxFee).trim();
-          }
-          result = await fundingKrakenRequest.call(this, credentials, 'Withdraw', params, i);
-          break;
-        }
-
-        case 'cancelWithdrawal': {
-          const asset = String(this.getNodeParameter('asset', i) as string).trim();
-          const refid = String(this.getNodeParameter('refid', i) as string).trim();
-          const params: Record<string, any> = { ...baseParams, asset, refid };
-          const response = await fundingKrakenRequest.call(this, credentials, 'WithdrawCancel', params, i);
-          result = { asset, refid, cancelled: response === true, result: response };
-          break;
-        }
-
-        case 'walletTransfer': {
-          const asset = String(this.getNodeParameter('asset', i) as string).trim();
-          const amount = String(this.getNodeParameter('amount', i) as string).trim();
-          const from = this.getNodeParameter('from', i, 'Spot Wallet') as string;
-          const to = this.getNodeParameter('to', i, 'Futures Wallet') as string;
-          const params: Record<string, any> = { ...baseParams, asset, from, to, amount };
-          result = await fundingKrakenRequest.call(this, credentials, 'WalletTransfer', params, i);
+        case 'transferToFutures': {
+          const params: Record<string, any> = {
+            asset: this.getNodeParameter('asset', i) as string,
+            from: 'Spot Wallet',
+            to: 'Futures Wallet',
+            amount: this.getNodeParameter('amount', i) as string,
+          };
+          result = await krakenWithdrawalPrivateRequest.call(this, credentials, 'WalletTransfer', params, otp, i) as any;
           break;
         }
 
@@ -4282,7 +4613,7 @@ async function executeFundingOperations(
           throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation, { itemIndex: i });
       }
 
-      fundingKrakenPushResult(returnData, result, i);
+      pushResult(result, i);
     } catch (error: any) {
       if (this.continueOnFail()) {
         returnData.push({ json: { error: error.message }, pairedItem: { item: i } });
@@ -4295,57 +4626,79 @@ async function executeFundingOperations(
   return returnData;
 }
 
-let krakenEarnLastNonce = 0;
+let earnLastNonce = 0;
 
-function krakenEarnGenerateNonce(): number {
-  // Strictly increasing nonce (microsecond resolution plus a monotonic guard).
+function earnGenerateNonce(): string {
+  // Microsecond-resolution nonce, guaranteed strictly increasing within this process
   let nonce = Date.now() * 1000;
-  if (nonce <= krakenEarnLastNonce) {
-    nonce = krakenEarnLastNonce + 1;
+  if (nonce <= earnLastNonce) {
+    nonce = earnLastNonce + 1;
   }
-  krakenEarnLastNonce = nonce;
-  return nonce;
+  earnLastNonce = nonce;
+  return nonce.toString();
 }
 
-function krakenEarnSign(uriPath: string, nonce: number, body: string, secret: string): string {
-  const sha256Digest = createHash('sha256').update(nonce.toString() + body).digest();
+function earnBuildPostData(nonce: string, params: Record<string, any>): string {
+  const search = new URLSearchParams();
+  search.append('nonce', nonce);
+  for (const key of Object.keys(params)) {
+    const value = params[key];
+    if (value === undefined || value === null || value === '') continue;
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (entry === undefined || entry === null || entry === '') continue;
+        search.append(key + '[]', String(entry));
+      }
+    } else if (typeof value === 'boolean') {
+      search.append(key, value ? 'true' : 'false');
+    } else {
+      search.append(key, String(value));
+    }
+  }
+  return search.toString();
+}
+
+function earnSignRequest(uriPath: string, nonce: string, postData: string, secret: string): string {
+  const sha256Digest = crypto
+    .createHash('sha256')
+    .update(nonce + postData)
+    .digest();
   const message = Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256Digest]);
-  return createHmac('sha512', Buffer.from(secret, 'base64')).update(message).digest('base64');
+  const key = Buffer.from(secret, 'base64');
+  return crypto.createHmac('sha512', key).update(message).digest('base64');
 }
 
-async function krakenEarnRequest(
+async function earnKrakenPrivateRequest(
   this: IExecuteFunctions,
   credentials: any,
   endpoint: string,
   params: Record<string, any>,
-  otp: string,
+  itemIndex: number,
 ): Promise<any> {
   const apiKey: string = credentials.apiKey;
-  const apiSecret: string = credentials.apiSecret || credentials.privateKey;
+  const apiSecret: string = credentials.apiSecret || credentials.privateKey || credentials.secretKey;
   if (!apiKey || !apiSecret) {
-    throw new NodeOperationError(this.getNode(), 'Kraken API key and API secret are required in the credentials');
+    throw new NodeOperationError(
+      this.getNode(),
+      'Kraken credentials must include both an API key and a private key (API secret)',
+      { itemIndex },
+    );
   }
 
-  const baseUrl = ((credentials.baseUrl as string) || 'https://api.kraken.com/0').replace(/\/+$/, '');
+  const baseUrl: string = String(credentials.baseUrl || 'https://api.kraken.com/0').replace(/\/+$/, '');
   const url = baseUrl + '/private/Earn/' + endpoint;
   const uriPath = new URL(url).pathname;
 
-  const nonce = krakenEarnGenerateNonce();
-  const payload: Record<string, any> = { nonce };
-  for (const key of Object.keys(params)) {
-    const value = params[key];
-    if (value === undefined || value === null || value === '') continue;
-    if (Array.isArray(value) && value.length === 0) continue;
-    payload[key] = value;
-  }
-  const otpValue = otp || credentials.otp;
-  if (otpValue) {
-    payload.otp = otpValue;
+  const otpParam = this.getNodeParameter('earnOtp', itemIndex, '') as string;
+  const otp = otpParam || credentials.otp || '';
+  const fullParams: Record<string, any> = { ...params };
+  if (otp) {
+    fullParams.otp = otp;
   }
 
-  // Sign the exact body bytes that are sent.
-  const body = JSON.stringify(payload);
-  const signature = krakenEarnSign(uriPath, nonce, body, apiSecret);
+  const nonce = earnGenerateNonce();
+  const postData = earnBuildPostData(nonce, fullParams);
+  const signature = earnSignRequest(uriPath, nonce, postData, apiSecret);
 
   const options: any = {
     method: 'POST',
@@ -4353,32 +4706,33 @@ async function krakenEarnRequest(
     headers: {
       'API-Key': apiKey,
       'API-Sign': signature,
-      'Content-Type': 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
       Accept: 'application/json',
-      'User-Agent': 'n8n-nodes-kraken-exchange',
     },
-    body,
+    // Body is sent as the exact pre-signed string — no re-serialization
+    body: postData,
   };
 
-  let response = await this.helpers.httpRequest(options) as any;
+  let response = (await this.helpers.httpRequest(options)) as any;
+
   if (typeof response === 'string') {
     try {
       response = JSON.parse(response) as any;
     } catch (parseError: any) {
-      throw new NodeOperationError(this.getNode(), 'Invalid response from Kraken API: ' + response);
+      throw new NodeOperationError(
+        this.getNode(),
+        'Unable to parse Kraken API response: ' + parseError.message,
+        { itemIndex },
+      );
     }
   }
 
   if (response && Array.isArray(response.error) && response.error.length > 0) {
-    const errors = (response.error as string[]).join(', ');
-    let message = 'Kraken API error: ' + errors;
-    if (errors.includes('EAPI:Invalid nonce')) {
-      message += ' (nonces must strictly increase per API key, so avoid parallel executions that share the same key)';
-    }
-    throw new NodeOperationError(this.getNode(), message);
+    const message = 'Kraken API error: ' + response.error.join(', ');
+    throw new NodeApiError(this.getNode(), response as any, { message, itemIndex } as any);
   }
 
-  return response && response.result !== undefined ? response.result : response;
+  return response ? response.result : undefined;
 }
 
 export async function executeEarnOperations(
@@ -4387,396 +4741,144 @@ export async function executeEarnOperations(
 ): Promise<INodeExecutionData[]> {
   const returnData: INodeExecutionData[] = [];
   const operation = this.getNodeParameter('operation', 0) as string;
-  const credentials = await this.getCredentials('krakenexchangeApi') as any;
+  const credentials = (await this.getCredentials('krakenexchangeApi')) as any;
 
+  // Calls are executed sequentially to keep nonces strictly increasing per API key
   for (let i = 0; i < items.length; i++) {
     try {
-      const otp = (this.getNodeParameter('otp', i, '') as string) || '';
       let results: any[] = [];
 
       switch (operation) {
-        case 'getAll': {
-          const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
-          const filters = this.getNodeParameter('filters', i, {}) as any;
+        case 'getAllStrategies': {
+          const returnAll = this.getNodeParameter('earnReturnAll', i, false) as boolean;
+          const limit = returnAll ? 0 : (this.getNodeParameter('earnLimit', i, 50) as number);
+          const filters = this.getNodeParameter('earnStrategyFilters', i, {}) as any;
+
+          const baseParams: Record<string, any> = {};
+          if (filters.asset) baseParams.asset = filters.asset;
+          if (Array.isArray(filters.lock_type) && filters.lock_type.length > 0) {
+            baseParams.lock_type = filters.lock_type;
+          }
+          if (filters.ascending !== undefined) baseParams.ascending = filters.ascending;
+
+          let cursor: string | undefined = !returnAll && filters.cursor ? String(filters.cursor) : undefined;
+          const seenCursors = new Set<string>();
+          const collected: any[] = [];
+
+          do {
+            const params: Record<string, any> = { ...baseParams };
+            if (cursor) params.cursor = cursor;
+            if (!returnAll) {
+              params.limit = Math.max(1, limit - collected.length);
+            }
+
+            const result = (await earnKrakenPrivateRequest.call(this, credentials, 'Strategies', params, i)) as any;
+            const pageItems: any[] = result && Array.isArray(result.items) ? result.items : [];
+            collected.push(...pageItems);
+
+            const nextCursor = result && result.next_cursor ? String(result.next_cursor) : undefined;
+            if (!nextCursor || pageItems.length === 0 || seenCursors.has(nextCursor)) {
+              cursor = undefined;
+            } else {
+              seenCursors.add(nextCursor);
+              cursor = nextCursor;
+            }
+          } while (cursor && (returnAll || collected.length < limit));
+
+          results = returnAll ? collected : collected.slice(0, limit);
+          break;
+        }
+
+        case 'getAllAllocations': {
+          const filters = this.getNodeParameter('earnAllocationFilters', i, {}) as any;
+          const outputMode = this.getNodeParameter('earnAllocationsOutput', i, 'summary') as string;
+
           const params: Record<string, any> = {};
-          if (filters.asset) params.asset = filters.asset;
-          if (Array.isArray(filters.lockType) && filters.lockType.length > 0) params.lock_type = filters.lockType;
           if (filters.ascending !== undefined) params.ascending = filters.ascending;
-          let cursor: string | undefined = filters.cursor ? (filters.cursor as string) : undefined;
+          if (filters.converted_asset) params.converted_asset = filters.converted_asset;
+          if (filters.hide_zero_allocations !== undefined) {
+            params.hide_zero_allocations = filters.hide_zero_allocations;
+          }
 
-          if (returnAll) {
-            const collected: any[] = [];
-            const maxPages = 1000;
-            for (let page = 0; page < maxPages; page++) {
-              const pageParams: Record<string, any> = { ...params };
-              if (cursor) pageParams.cursor = cursor;
-              const result = await krakenEarnRequest.call(this, credentials, 'Strategies', pageParams, otp) as any;
-              const pageItems: any[] = Array.isArray(result?.items) ? result.items : [];
-              collected.push(...pageItems);
-              const nextCursor = result?.next_cursor;
-              if (!nextCursor || nextCursor === cursor || pageItems.length === 0) break;
-              cursor = nextCursor as string;
-            }
-            results = collected;
+          const result = (await earnKrakenPrivateRequest.call(this, credentials, 'Allocations', params, i)) as any;
+
+          if (outputMode === 'split') {
+            const allocationItems: any[] = result && Array.isArray(result.items) ? result.items : [];
+            results = allocationItems.map((allocation: any) => ({
+              ...allocation,
+              converted_asset: result.converted_asset,
+            }));
           } else {
-            const limit = this.getNodeParameter('limit', i, 50) as number;
-            const pageParams: Record<string, any> = { ...params, limit };
-            if (cursor) pageParams.cursor = cursor;
-            const result = await krakenEarnRequest.call(this, credentials, 'Strategies', pageParams, otp) as any;
-            const pageItems: any[] = Array.isArray(result?.items) ? result.items : [];
-            results = pageItems.slice(0, limit);
+            results = [result || {}];
           }
           break;
         }
 
-        case 'getAllocations': {
-          const opts = this.getNodeParameter('allocationOptions', i, {}) as any;
-          const params: Record<string, any> = {};
-          if (opts.ascending !== undefined) params.ascending = opts.ascending;
-          if (opts.convertedAsset) params.converted_asset = opts.convertedAsset;
-          if (opts.hideZeroAllocations !== undefined) params.hide_zero_allocations = opts.hideZeroAllocations;
-          const result = await krakenEarnRequest.call(this, credentials, 'Allocations', params, otp) as any;
-          results = [result ?? {}];
-          break;
-        }
-
-        case 'create': {
-          const strategyId = this.getNodeParameter('strategyId', i) as string;
-          const amount = String(this.getNodeParameter('amount', i));
-          if (!strategyId) throw new NodeOperationError(this.getNode(), 'Strategy ID is required', { itemIndex: i });
-          if (!amount) throw new NodeOperationError(this.getNode(), 'Amount is required', { itemIndex: i });
-          const result = await krakenEarnRequest.call(this, credentials, 'Allocate', { strategy_id: strategyId, amount }, otp) as any;
-          results = [{ success: result === true, strategy_id: strategyId, amount, result }];
-          break;
-        }
-
-        case 'getAllocateStatus': {
-          const strategyId = this.getNodeParameter('strategyId', i) as string;
-          if (!strategyId) throw new NodeOperationError(this.getNode(), 'Strategy ID is required', { itemIndex: i });
-          const result = await krakenEarnRequest.call(this, credentials, 'AllocateStatus', { strategy_id: strategyId }, otp) as any;
-          results = [{ strategy_id: strategyId, ...(typeof result === 'object' && result !== null ? result : { result }) }];
-          break;
-        }
-
+        case 'create':
         case 'delete': {
-          const strategyId = this.getNodeParameter('strategyId', i) as string;
-          const amount = String(this.getNodeParameter('amount', i));
-          if (!strategyId) throw new NodeOperationError(this.getNode(), 'Strategy ID is required', { itemIndex: i });
-          if (!amount) throw new NodeOperationError(this.getNode(), 'Amount is required', { itemIndex: i });
-          const result = await krakenEarnRequest.call(this, credentials, 'Deallocate', { strategy_id: strategyId, amount }, otp) as any;
-          results = [{ success: result === true, strategy_id: strategyId, amount, result }];
+          const strategyId = (this.getNodeParameter('earnStrategyId', i) as string).trim();
+          const amount = String(this.getNodeParameter('earnAmount', i)).trim();
+          if (!strategyId) {
+            throw new NodeOperationError(this.getNode(), 'Strategy ID is required', { itemIndex: i });
+          }
+          if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) {
+            throw new NodeOperationError(this.getNode(), 'Amount must be a positive number', { itemIndex: i });
+          }
+
+          const endpoint = operation === 'create' ? 'Allocate' : 'Deallocate';
+          const result = (await earnKrakenPrivateRequest.call(
+            this,
+            credentials,
+            endpoint,
+            { strategy_id: strategyId, amount },
+            i,
+          )) as any;
+
+          if (result !== null && typeof result === 'object') {
+            results = [{ strategy_id: strategyId, amount, ...result }];
+          } else {
+            results = [
+              {
+                success: result === true,
+                strategy_id: strategyId,
+                amount,
+                action: operation === 'create' ? 'allocate' : 'deallocate',
+                note: 'Request is processed asynchronously. Use the status operation to check progress.',
+              },
+            ];
+          }
           break;
         }
 
+        case 'getAllocateStatus':
         case 'getDeallocateStatus': {
-          const strategyId = this.getNodeParameter('strategyId', i) as string;
-          if (!strategyId) throw new NodeOperationError(this.getNode(), 'Strategy ID is required', { itemIndex: i });
-          const result = await krakenEarnRequest.call(this, credentials, 'DeallocateStatus', { strategy_id: strategyId }, otp) as any;
-          results = [{ strategy_id: strategyId, ...(typeof result === 'object' && result !== null ? result : { result }) }];
-          break;
-        }
-
-        default:
-          throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation);
-      }
-
-      for (const entry of results) {
-        returnData.push({ json: entry, pairedItem: { item: i } });
-      }
-    } catch (error: any) {
-      if (this.continueOnFail()) {
-        returnData.push({ json: { error: error.message }, pairedItem: { item: i } });
-      } else {
-        throw error;
-      }
-    }
-  }
-
-  return returnData;
-}
-
-const KRAKEN_EXPORT_DEFAULT_BASE_URL = 'https://api.kraken.com/0';
-
-let krakenExportLastNonce = 0;
-
-function krakenExportNextNonce(): string {
-  let nonce = Date.now() * 1000;
-  if (nonce <= krakenExportLastNonce) {
-    nonce = krakenExportLastNonce + 1;
-  }
-  krakenExportLastNonce = nonce;
-  return String(nonce);
-}
-
-function krakenExportSign(uriPath: string, body: string, nonce: string, secret: string): string {
-  const sha256 = crypto.createHash('sha256').update(nonce + body).digest();
-  const secretBuffer = Buffer.from(secret, 'base64');
-  return crypto
-    .createHmac('sha512', secretBuffer)
-    .update(Buffer.concat([Buffer.from(uriPath, 'utf8'), sha256]))
-    .digest('base64');
-}
-
-function krakenExportToUnix(value: any): number | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value === 'number') {
-    return value > 1e12 ? Math.floor(value / 1000) : Math.floor(value);
-  }
-  const str = String(value).trim();
-  if (/^\d+$/.test(str)) {
-    const num = parseInt(str, 10);
-    return num > 1e12 ? Math.floor(num / 1000) : num;
-  }
-  const ms = new Date(str).getTime();
-  if (isNaN(ms)) return NaN;
-  return Math.floor(ms / 1000);
-}
-
-function krakenExportBufferFrom(response: any): Buffer | undefined {
-  if (Buffer.isBuffer(response)) return response;
-  if (response instanceof ArrayBuffer) return Buffer.from(new Uint8Array(response));
-  if (ArrayBuffer.isView(response)) {
-    const view = response as ArrayBufferView;
-    return Buffer.from(view.buffer as ArrayBuffer, view.byteOffset, view.byteLength);
-  }
-  if (typeof response === 'string') return Buffer.from(response, 'binary');
-  return undefined;
-}
-
-async function krakenExportApiRequest(
-  this: IExecuteFunctions,
-  credentials: any,
-  endpoint: string,
-  params: Record<string, any>,
-  itemIndex: number,
-  otp: string,
-  binary: boolean,
-): Promise<any> {
-  const apiKey: string | undefined = credentials.apiKey;
-  const apiSecret: string | undefined = credentials.apiSecret ?? credentials.privateKey ?? credentials.secretKey;
-  if (!apiKey || !apiSecret) {
-    throw new NodeOperationError(
-      this.getNode(),
-      'Kraken credentials must include both an API key and an API secret (private key)',
-      { itemIndex },
-    );
-  }
-
-  const baseUrl = String(credentials.baseUrl || KRAKEN_EXPORT_DEFAULT_BASE_URL).replace(/\/+$/, '');
-  const url = `${baseUrl}/private/${endpoint}`;
-  const uriPath = new URL(url).pathname;
-
-  const nonce = krakenExportNextNonce();
-  const payload: Record<string, string> = { nonce };
-  const effectiveOtp = otp || credentials.otp;
-  if (effectiveOtp) payload.otp = String(effectiveOtp);
-  for (const key of Object.keys(params)) {
-    const value = params[key];
-    if (value === undefined || value === null || value === '') continue;
-    payload[key] = String(value);
-  }
-
-  const body = new URLSearchParams(payload).toString();
-  const signature = krakenExportSign(uriPath, body, nonce, apiSecret);
-
-  const options: any = {
-    method: 'POST',
-    url,
-    headers: {
-      'API-Key': apiKey,
-      'API-Sign': signature,
-      'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
-      'User-Agent': 'n8n-nodes-kraken-exchange',
-    },
-    body,
-  };
-  if (binary) {
-    options.encoding = 'arraybuffer';
-    options.json = false;
-  }
-
-  const response = await this.helpers.httpRequest(options) as any;
-
-  const throwKrakenErrors = (errors: any): void => {
-    if (Array.isArray(errors) && errors.length > 0) {
-      const message = errors.join(', ');
-      let description: string | undefined;
-      if (message.includes('EAPI:Invalid nonce')) {
-        description = 'Kraken requires a strictly increasing nonce per API key. Avoid running parallel executions with the same API key, or increase the nonce window in your Kraken API key settings.';
-      } else if (message.includes('EAPI:Invalid key') || message.includes('EAPI:Invalid signature')) {
-        description = 'Check that the API key and base64-encoded API secret in the credentials are correct.';
-      } else if (message.includes('EGeneral:Permission denied')) {
-        description = 'The API key needs the "Export data" / "Query ledger entries" permissions.';
-      } else if (message.includes('EAPI:Invalid OTP') || message.toLowerCase().includes('otp')) {
-        description = 'This API key has 2FA enabled. Provide the current one-time password.';
-      }
-      throw new NodeOperationError(this.getNode(), `Kraken API error: ${message}`, { itemIndex, description });
-    }
-  };
-
-  if (binary) {
-    const buffer = krakenExportBufferFrom(response);
-    if (!buffer) {
-      if (response && typeof response === 'object') {
-        throwKrakenErrors(response.error);
-      }
-      throw new NodeOperationError(this.getNode(), 'Unexpected response from Kraken RetrieveExport', { itemIndex });
-    }
-    const head = buffer.subarray(0, 64).toString('utf8').trimStart();
-    if (head.startsWith('{')) {
-      let parsed: any;
-      try {
-        parsed = JSON.parse(buffer.toString('utf8'));
-      } catch (error: any) {
-        parsed = undefined;
-      }
-      if (parsed && typeof parsed === 'object') {
-        throwKrakenErrors(parsed.error);
-        throw new NodeOperationError(
-          this.getNode(),
-          'Kraken returned JSON instead of a ZIP file. The export may not be processed yet.',
-          { itemIndex },
-        );
-      }
-    }
-    return buffer;
-  }
-
-  let data: any = response;
-  if (Buffer.isBuffer(data)) data = data.toString('utf8');
-  if (typeof data === 'string') {
-    try {
-      data = JSON.parse(data);
-    } catch (error: any) {
-      throw new NodeOperationError(this.getNode(), `Invalid JSON response from Kraken: ${data.slice(0, 200)}`, { itemIndex });
-    }
-  }
-  if (!data || typeof data !== 'object') {
-    throw new NodeOperationError(this.getNode(), 'Empty response from Kraken API', { itemIndex });
-  }
-  throwKrakenErrors(data.error);
-  return data.result;
-}
-
-async function executeExportOperations(
-  this: IExecuteFunctions,
-  items: INodeExecutionData[],
-): Promise<INodeExecutionData[]> {
-  const returnData: INodeExecutionData[] = [];
-  const operation = this.getNodeParameter('operation', 0) as string;
-  const credentials = await this.getCredentials('krakenexchangeApi') as any;
-
-  for (let i = 0; i < items.length; i++) {
-    try {
-      const otp = this.getNodeParameter('exportOtp', i, '') as string;
-
-      switch (operation) {
-        case 'create': {
-          const report = this.getNodeParameter('report', i) as string;
-          const description = this.getNodeParameter('description', i) as string;
-          const format = this.getNodeParameter('format', i, 'CSV') as string;
-          const additionalFields = this.getNodeParameter('additionalFields', i, {}) as any;
-
-          if (!description || !String(description).trim()) {
-            throw new NodeOperationError(this.getNode(), 'Description is required', { itemIndex: i });
+          const strategyId = (this.getNodeParameter('earnStrategyId', i) as string).trim();
+          if (!strategyId) {
+            throw new NodeOperationError(this.getNode(), 'Strategy ID is required', { itemIndex: i });
           }
+          const endpoint = operation === 'getAllocateStatus' ? 'AllocateStatus' : 'DeallocateStatus';
+          const result = (await earnKrakenPrivateRequest.call(
+            this,
+            credentials,
+            endpoint,
+            { strategy_id: strategyId },
+            i,
+          )) as any;
 
-          const params: Record<string, any> = {
-            report,
-            format,
-            description,
-          };
-          if (additionalFields.fields) {
-            params.fields = String(additionalFields.fields)
-              .split(',')
-              .map((f: string) => f.trim())
-              .filter((f: string) => f.length > 0)
-              .join(',');
-          }
-          const starttm = krakenExportToUnix(additionalFields.starttm);
-          const endtm = krakenExportToUnix(additionalFields.endtm);
-          if (starttm !== undefined) {
-            if (isNaN(starttm)) {
-              throw new NodeOperationError(this.getNode(), 'Start Time is not a valid date', { itemIndex: i });
-            }
-            params.starttm = starttm;
-          }
-          if (endtm !== undefined) {
-            if (isNaN(endtm)) {
-              throw new NodeOperationError(this.getNode(), 'End Time is not a valid date', { itemIndex: i });
-            }
-            params.endtm = endtm;
-          }
-          if (starttm !== undefined && endtm !== undefined && starttm > endtm) {
-            throw new NodeOperationError(this.getNode(), 'Start Time must be before End Time', { itemIndex: i });
-          }
-
-          const result = await krakenExportApiRequest.call(this, credentials, 'AddExport', params, i, otp, false) as any;
-          returnData.push({
-            json: { ...(result || {}), report, format, description },
-            pairedItem: { item: i },
-          });
-          break;
-        }
-
-        case 'getAll': {
-          const report = this.getNodeParameter('report', i) as string;
-          const returnAll = this.getNodeParameter('returnAll', i, false) as boolean;
-          const filters = this.getNodeParameter('filters', i, {}) as any;
-
-          const result = await krakenExportApiRequest.call(this, credentials, 'ExportStatus', { report }, i, otp, false) as any;
-          let exportsList: any[] = Array.isArray(result) ? result : result ? [result] : [];
-
-          const statuses: string[] = Array.isArray(filters.status) ? filters.status : [];
-          if (statuses.length > 0) {
-            exportsList = exportsList.filter((e: any) => statuses.includes(e.status));
-          }
-          if (!returnAll) {
-            const limit = this.getNodeParameter('limit', i, 50) as number;
-            exportsList = exportsList.slice(0, limit);
-          }
-          for (const entry of exportsList) {
-            returnData.push({ json: entry, pairedItem: { item: i } });
-          }
-          break;
-        }
-
-        case 'get': {
-          const id = (this.getNodeParameter('id', i) as string).trim();
-          const binaryPropertyName = this.getNodeParameter('binaryPropertyName', i, 'data') as string;
-          const fileNameParam = this.getNodeParameter('fileName', i, '') as string;
-          if (!id) {
-            throw new NodeOperationError(this.getNode(), 'Export ID is required', { itemIndex: i });
-          }
-
-          const buffer = await krakenExportApiRequest.call(this, credentials, 'RetrieveExport', { id }, i, otp, true) as any;
-          const fileName = fileNameParam && fileNameParam.trim() ? fileNameParam.trim() : `kraken-export-${id}.zip`;
-          const binaryData = await this.helpers.prepareBinaryData(buffer as Buffer, fileName, 'application/zip') as any;
-
-          returnData.push({
-            json: { id, fileName, fileSize: (buffer as Buffer).length },
-            binary: { [binaryPropertyName]: binaryData },
-            pairedItem: { item: i },
-          });
-          break;
-        }
-
-        case 'delete': {
-          const id = (this.getNodeParameter('id', i) as string).trim();
-          const type = this.getNodeParameter('type', i) as string;
-          if (!id) {
-            throw new NodeOperationError(this.getNode(), 'Export ID is required', { itemIndex: i });
-          }
-          const result = await krakenExportApiRequest.call(this, credentials, 'RemoveExport', { id, type }, i, otp, false) as any;
-          returnData.push({
-            json: { id, type, success: true, ...(result || {}) },
-            pairedItem: { item: i },
-          });
+          results = [
+            result !== null && typeof result === 'object'
+              ? { strategy_id: strategyId, ...result }
+              : { strategy_id: strategyId, result },
+          ];
           break;
         }
 
         default:
           throw new NodeOperationError(this.getNode(), 'Unknown operation: ' + operation, { itemIndex: i });
+      }
+
+      for (const entry of results) {
+        returnData.push({ json: entry, pairedItem: { item: i } });
       }
     } catch (error: any) {
       if (this.continueOnFail()) {
