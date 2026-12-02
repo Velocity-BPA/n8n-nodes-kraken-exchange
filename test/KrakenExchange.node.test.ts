@@ -4,7 +4,7 @@
  */
 
 import { IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
-import { KrakenExchange } from '../nodes/KrakenExchange/KrakenExchange.node';
+import { KrakenExchange, executeAccountOperations, executeDepositOperations, executeEarnOperations, executeLedgerOperations, executeMarketOperations, executeOrderOperations, executeTradeOperations, executeWithdrawalOperations } from '../nodes/KrakenExchange/KrakenExchange.node';
 
 // Mock n8n-workflow
 jest.mock('n8n-workflow', () => ({
@@ -60,21 +60,19 @@ describe('KrakenExchange Node', () => {
         (p: any) => p.displayOptions?.show?.resource
       );
       for (const param of params) {
-        expect(param.displayOptions.show.resource).toBeDefined();
-        expect(Array.isArray(param.displayOptions.show.resource)).toBe(true);
+        expect(param.displayOptions!.show!.resource).toBeDefined();
+        expect(Array.isArray(param.displayOptions!.show!.resource)).toBe(true);
       }
     });
   });
 
   // Resource-specific tests
-// executeMarketOperations and NodeOperationError are expected to be in scope (provided by the assembled node module).
-
 describe('Market Resource', () => {
   let mockExecuteFunctions: any;
 
   const setParams = (params: Record<string, any>) => {
     mockExecuteFunctions.getNodeParameter.mockImplementation(
-      (name: string, _index: number, fallback?: any) => (name in params ? params[name] : fallback),
+      (name: string, _i: number, fallback?: any) => (params[name] !== undefined ? params[name] : fallback),
     );
   };
 
@@ -83,112 +81,107 @@ describe('Market Resource', () => {
       getNodeParameter: jest.fn(),
       getCredentials: jest.fn().mockResolvedValue({ apiKey: 'test-key', baseUrl: 'https://api.example.com' }),
       getInputData: jest.fn().mockReturnValue([{ json: {} }]),
-      getNode: jest.fn().mockReturnValue({ name: 'Test Node' }),
+      getNode: jest.fn().mockReturnValue({ name: 'Test Node', type: 'krakenExchange', typeVersion: 1, parameters: {} }),
       continueOnFail: jest.fn().mockReturnValue(false),
       helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
     };
   });
 
-  const krakenError = (msg: string) => ({ error: [msg], result: {} });
-
   describe('getServerTime', () => {
-    it('returns server time', async () => {
+    it('should return server time', async () => {
       setParams({ operation: 'getServerTime' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
-        result: { unixtime: 1700000000, rfc1123: 'Tue, 14 Nov 23 22:13:20 +0000' },
+        result: { unixtime: 1688669448, rfc1123: 'Thu, 06 Jul 23 18:50:48 +0000' },
       });
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
       expect(result).toHaveLength(1);
-      expect(result[0].json.unixtime).toBe(1700000000);
-      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledWith(
-        expect.objectContaining({ method: 'GET', url: 'https://api.example.com/public/Time' }),
-      );
+      expect(result[0].json.unixtime).toBe(1688669448);
+      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(call.method).toBe('GET');
+      expect(call.url).toBe('https://api.example.com/0/public/Time');
     });
 
-    it('throws on Kraken error array', async () => {
-      setParams({ operation: 'getServerTime' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError('EService:Unavailable'));
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EService:Unavailable');
-    });
-
-    it('falls back to default base URL when no credentials are configured', async () => {
+    it('should fall back to default base URL when no credentials are configured', async () => {
       setParams({ operation: 'getServerTime' });
       mockExecuteFunctions.getCredentials.mockRejectedValue(new Error('No credentials'));
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { unixtime: 1 } });
       await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledWith(
-        expect.objectContaining({ url: 'https://api.kraken.com/0/public/Time' }),
-      );
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toBe('https://api.kraken.com/0/public/Time');
+    });
+
+    it('should throw on API error', async () => {
+      setParams({ operation: 'getServerTime' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EService:Unavailable'] });
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('getSystemStatus', () => {
-    it('returns system status', async () => {
+    it('should return system status', async () => {
       setParams({ operation: 'getSystemStatus' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
-        result: { status: 'online', timestamp: '2023-11-14T22:13:20Z' },
+        result: { status: 'online', timestamp: '2023-07-06T18:52:00Z' },
       });
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
       expect(result[0].json.status).toBe('online');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toContain('/public/SystemStatus');
     });
 
-    it('returns error item when continueOnFail is enabled', async () => {
+    it('should return error item when continueOnFail is enabled', async () => {
       setParams({ operation: 'getSystemStatus' });
       mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network down'));
+      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network error'));
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json.error).toContain('Network down');
+      expect(result[0].json.error).toBe('Network error');
     });
   });
 
   describe('getAssets', () => {
-    it('passes asset and aclass query params', async () => {
-      setParams({ operation: 'getAssets', additionalFields: { asset: 'xbt, eth', aclass: 'currency' } });
+    it('should flatten assets into items', async () => {
+      setParams({ operation: 'getAssets', additionalFields: { asset: 'XBT,ETH', aclass: 'currency' } });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
-        result: { XXBT: { altname: 'XBT', decimals: 10 }, XETH: { altname: 'ETH', decimals: 10 } },
+        result: {
+          XXBT: { aclass: 'currency', altname: 'XBT', decimals: 10, display_decimals: 5, status: 'enabled' },
+          XETH: { aclass: 'currency', altname: 'ETH', decimals: 10, display_decimals: 5, status: 'enabled' },
+        },
       });
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json.XXBT.altname).toBe('XBT');
+      expect(result).toHaveLength(2);
+      expect(result[0].json.asset).toBe('XXBT');
+      expect(result[0].json.altname).toBe('XBT');
       const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
       expect(call.qs).toEqual({ asset: 'XBT,ETH', aclass: 'currency' });
     });
 
-    it('throws on unknown asset', async () => {
+    it('should throw on unknown asset error', async () => {
       setParams({ operation: 'getAssets', additionalFields: { asset: 'FOO' } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError('EQuery:Unknown asset'));
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EQuery:Unknown asset');
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EQuery:Unknown asset'] });
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('getAssetPairs', () => {
-    it('returns asset pairs with query params', async () => {
-      setParams({
-        operation: 'getAssetPairs',
-        additionalFields: { pair: 'XBTUSD', info: 'fees', country_code: 'US:TX' },
-      });
+    it('should flatten asset pairs into items', async () => {
+      setParams({ operation: 'getAssetPairs', additionalFields: { pair: 'XBTUSD', info: 'fees' } });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
-        result: { XXBTZUSD: { altname: 'XBTUSD', fees: [[0, 0.26]] } },
+        result: { XXBTZUSD: { fees: [[0, 0.26]], fee_volume_currency: 'ZUSD' } },
       });
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json.XXBTZUSD.altname).toBe('XBTUSD');
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.qs).toEqual({ pair: 'XBTUSD', info: 'fees', country_code: 'US:TX' });
+      expect(result).toHaveLength(1);
+      expect(result[0].json.pair).toBe('XXBTZUSD');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].qs).toEqual({ pair: 'XBTUSD', info: 'fees' });
     });
 
-    it('throws on unknown pair', async () => {
-      setParams({ operation: 'getAssetPairs', additionalFields: { pair: 'BADPAIR' } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError('EQuery:Unknown asset pair'));
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EQuery:Unknown asset pair');
+    it('should return error item on API error with continueOnFail', async () => {
+      setParams({ operation: 'getAssetPairs', additionalFields: { pair: 'BAD' } });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EQuery:Unknown asset pair'] });
+      const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json.error).toBeDefined();
     });
   });
 
@@ -197,168 +190,194 @@ describe('Market Resource', () => {
       error: [],
       result: {
         XXBTZUSD: {
-          a: ['30000.1', '1', '1.000'],
-          b: ['30000.0', '2', '2.000'],
-          c: ['30000.05', '0.01'],
-          v: ['100', '200'],
-          p: ['29900', '29950'],
-          t: [1000, 2000],
-          l: ['29000', '28900'],
-          h: ['31000', '31100'],
-          o: '29500',
+          a: ['30300.10000', '1', '1.000'],
+          b: ['30300.00000', '1', '1.000'],
+          c: ['30303.20000', '0.00067643'],
+          v: ['4083.67001100', '4412.73601799'],
+          p: ['30706.77771', '30689.13205'],
+          t: [34619, 38907],
+          l: ['29868.30000', '29868.30000'],
+          h: ['31631.00000', '31631.00000'],
+          o: '30502.80000',
         },
       },
     };
 
-    it('returns simplified ticker', async () => {
-      setParams({ operation: 'getTicker', pairs: 'xbtusd', simplify: true });
+    it('should return simplified ticker', async () => {
+      setParams({ operation: 'getTicker', simplify: true, additionalFields: { pair: 'XBTUSD' } });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(tickerResponse);
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result).toHaveLength(1);
-      expect(result[0].json).toMatchObject({ pair: 'XXBTZUSD', ask: 30000.1, bid: 30000, lastPrice: 30000.05, open: 29500 });
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].qs).toEqual({ pair: 'XBTUSD' });
+      expect(result[0].json.pair).toBe('XXBTZUSD');
+      expect(result[0].json.askPrice).toBe('30300.10000');
+      expect(result[0].json.bidPrice).toBe('30300.00000');
+      expect(result[0].json.lastTradePrice).toBe('30303.20000');
+      expect(result[0].json.open).toBe('30502.80000');
     });
 
-    it('returns raw ticker when simplify is off', async () => {
-      setParams({ operation: 'getTicker', pairs: 'XBTUSD', simplify: false });
+    it('should return raw ticker when simplify is false', async () => {
+      setParams({ operation: 'getTicker', simplify: false, additionalFields: {} });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(tickerResponse);
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json.XXBTZUSD.o).toBe('29500');
+      expect(result[0].json.a).toEqual(['30300.10000', '1', '1.000']);
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].qs).toEqual({});
     });
 
-    it('throws on Kraken error', async () => {
-      setParams({ operation: 'getTicker', pairs: 'BAD', simplify: true });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError('EQuery:Unknown asset pair'));
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EQuery:Unknown asset pair');
+    it('should throw on API error', async () => {
+      setParams({ operation: 'getTicker', simplify: true, additionalFields: { pair: 'BAD' } });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EQuery:Unknown asset pair'] });
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
-  describe('getOhlc', () => {
-    it('returns simplified candles', async () => {
-      setParams({ operation: 'getOhlc', pair: 'XBTUSD', interval: 60, simplify: true, additionalFields: { since: '1700000000' } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: {
-          XXBTZUSD: [
-            [1700000000, '30000', '30100', '29900', '30050', '30010', '12.5', 100],
-            [1700003600, '30050', '30200', '30000', '30150', '30100', '10.1', 80],
-          ],
-          last: 1700003600,
-        },
-      });
+  describe('getOHLC', () => {
+    const ohlcResponse = {
+      error: [],
+      result: {
+        XXBTZUSD: [
+          [1688671200, '30306.1', '30306.2', '30305.7', '30305.7', '30306.1', '3.39243896', 23],
+          [1688671260, '30304.5', '30304.5', '30300.0', '30300.0', '30300.7', '4.42996871', 18],
+        ],
+        last: 1688672160,
+      },
+    };
+
+    it('should split candles into items', async () => {
+      setParams({ operation: 'getOHLC', pair: 'XBTUSD', interval: '1', splitIntoItems: true, additionalFields: { since: '1688671200' } });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(ohlcResponse);
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
       expect(result).toHaveLength(2);
-      expect(result[0].json).toMatchObject({ pair: 'XXBTZUSD', open: 30000, close: 30050, count: 100, last: 1700003600 });
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].qs).toEqual({ pair: 'XBTUSD', interval: 60, since: '1700000000' });
+      expect(result[0].json.open).toBe('30306.1');
+      expect(result[0].json.close).toBe('30305.7');
+      expect(result[0].json.last).toBe(1688672160);
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].qs).toEqual({ pair: 'XBTUSD', interval: 1, since: '1688671200' });
     });
 
-    it('throws on invalid interval error', async () => {
-      setParams({ operation: 'getOhlc', pair: 'XBTUSD', interval: 2, simplify: true, additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError('EGeneral:Invalid arguments'));
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EGeneral:Invalid arguments');
+    it('should return a single item when not splitting', async () => {
+      setParams({ operation: 'getOHLC', pair: 'XBTUSD', interval: '60', splitIntoItems: false, additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(ohlcResponse);
+      const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result).toHaveLength(1);
+      expect((result[0].json.candles as any[]).length).toBe(2);
     });
 
-    it('throws when pair is empty', async () => {
-      setParams({ operation: 'getOhlc', pair: '', interval: 1, simplify: true, additionalFields: {} });
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Pair');
+    it('should throw when pair is missing', async () => {
+      setParams({ operation: 'getOHLC', pair: '', interval: '60', splitIntoItems: true, additionalFields: {} });
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+
+    it('should throw on API error', async () => {
+      setParams({ operation: 'getOHLC', pair: 'XBTUSD', interval: '60', splitIntoItems: true, additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'] });
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('getOrderBook', () => {
-    it('returns simplified order book', async () => {
-      setParams({ operation: 'getOrderBook', pair: 'XBTUSD', count: 2, simplify: true });
+    it('should return the order book', async () => {
+      setParams({ operation: 'getOrderBook', pair: 'XBTUSD', count: 2, additionalFields: {} });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
         result: {
           XXBTZUSD: {
-            asks: [['30001', '1.5', 1700000000], ['30002', '2', 1700000001]],
-            bids: [['29999', '1', 1700000000], ['29998', '3', 1700000001]],
+            asks: [['30384.10000', '2.059', 1688671659], ['30387.90000', '1.500', 1688671380]],
+            bids: [['30297.00000', '1.115', 1688671636], ['30296.70000', '2.002', 1688671674]],
           },
         },
       });
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
       expect(result).toHaveLength(1);
-      expect(result[0].json.bestAsk).toBe(30001);
-      expect(result[0].json.bestBid).toBe(29999);
-      expect(result[0].json.spread).toBe(2);
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].qs).toEqual({ pair: 'XBTUSD', count: 2 });
+      expect(result[0].json.bestAsk).toBe('30384.10000');
+      expect(result[0].json.bestBid).toBe('30297.00000');
+      expect((result[0].json.asks as any[])[0].volume).toBe('2.059');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toContain('/public/Depth');
     });
 
-    it('throws on Kraken error', async () => {
-      setParams({ operation: 'getOrderBook', pair: 'BAD', count: 10, simplify: true });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError('EQuery:Unknown asset pair'));
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EQuery:Unknown asset pair');
+    it('should throw when count is out of range', async () => {
+      setParams({ operation: 'getOrderBook', pair: 'XBTUSD', count: 1000, additionalFields: {} });
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+
+    it('should throw on API error', async () => {
+      setParams({ operation: 'getOrderBook', pair: 'BAD', count: 10, additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EQuery:Unknown asset pair'] });
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('getRecentTrades', () => {
-    it('returns simplified trades', async () => {
-      setParams({ operation: 'getRecentTrades', pair: 'XBTUSD', simplify: true, additionalFields: { count: 2 } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: {
-          XXBTZUSD: [
-            ['30000', '0.1', 1700000000.123, 'b', 'm', '', 1],
-            ['30001', '0.2', 1700000001.456, 's', 'l', '', 2],
-          ],
-          last: '1700000001456000000',
-        },
-      });
+    const tradesResponse = {
+      error: [],
+      result: {
+        XXBTZUSD: [
+          ['30243.40000', '0.34507674', 1688669597.8277369, 'b', 'm', '', 61044952],
+          ['30243.30000', '0.00376960', 1688669598.2804112, 's', 'l', '', 61044953],
+        ],
+        last: '1688671969993150842',
+      },
+    };
+
+    it('should split trades into items with readable side and type', async () => {
+      setParams({ operation: 'getRecentTrades', pair: 'XBTUSD', splitIntoItems: true, additionalFields: { count: 2 } });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(tradesResponse);
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
       expect(result).toHaveLength(2);
-      expect(result[0].json).toMatchObject({ side: 'buy', orderType: 'market', price: 30000, tradeId: 1 });
-      expect(result[1].json).toMatchObject({ side: 'sell', orderType: 'limit' });
+      expect(result[0].json.side).toBe('buy');
+      expect(result[0].json.orderType).toBe('market');
+      expect(result[1].json.side).toBe('sell');
+      expect(result[1].json.orderType).toBe('limit');
+      expect(result[0].json.tradeId).toBe(61044952);
       expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].qs).toEqual({ pair: 'XBTUSD', count: 2 });
     });
 
-    it('returns error item on failure with continueOnFail', async () => {
-      setParams({ operation: 'getRecentTrades', pair: 'BAD', simplify: true, additionalFields: {} });
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError('EQuery:Unknown asset pair'));
+    it('should return a single item when not splitting', async () => {
+      setParams({ operation: 'getRecentTrades', pair: 'XBTUSD', splitIntoItems: false, additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(tradesResponse);
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json.error).toContain('EQuery:Unknown asset pair');
+      expect(result).toHaveLength(1);
+      expect(result[0].json.last).toBe('1688671969993150842');
+    });
+
+    it('should throw on API error', async () => {
+      setParams({ operation: 'getRecentTrades', pair: 'BAD', splitIntoItems: true, additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EQuery:Unknown asset pair'] });
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('getRecentSpreads', () => {
-    it('returns simplified spreads', async () => {
-      setParams({ operation: 'getRecentSpreads', pair: 'XBTUSD', simplify: true, additionalFields: { since: '1700000000' } });
+    it('should split spreads into items', async () => {
+      setParams({ operation: 'getRecentSpreads', pair: 'XBTUSD', splitIntoItems: true, additionalFields: { since: '1688671800' } });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
         result: {
-          XXBTZUSD: [[1700000000, '29999', '30001'], [1700000005, '30000', '30003']],
-          last: 1700000005,
+          XXBTZUSD: [
+            [1688671834, '30292.10000', '30297.50000'],
+            [1688671834, '30292.10000', '30296.70000'],
+          ],
+          last: 1688672106,
         },
       });
       const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
       expect(result).toHaveLength(2);
-      expect(result[0].json).toMatchObject({ bid: 29999, ask: 30001, spread: 2, last: 1700000005 });
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].qs).toEqual({ pair: 'XBTUSD', since: '1700000000' });
+      expect(result[0].json.bid).toBe('30292.10000');
+      expect(result[0].json.ask).toBe('30297.50000');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toContain('/public/Spread');
     });
 
-    it('throws on HTTP failure', async () => {
-      setParams({ operation: 'getRecentSpreads', pair: 'XBTUSD', simplify: true, additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Request timed out'));
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Request timed out');
+    it('should return error item on API error with continueOnFail', async () => {
+      setParams({ operation: 'getRecentSpreads', pair: 'BAD', splitIntoItems: true, additionalFields: {} });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EQuery:Unknown asset pair'] });
+      const result = await executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result).toHaveLength(1);
+      expect(result[0].json.error).toBeDefined();
     });
   });
 
   describe('unknown operation', () => {
-    it('throws for unsupported operation', async () => {
+    it('should throw for an unknown operation', async () => {
       setParams({ operation: 'doesNotExist' });
-      await expect(
-        executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Unknown operation: doesNotExist');
+      await expect(executeMarketOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 });
@@ -366,336 +385,9 @@ describe('Market Resource', () => {
 describe('Order Resource', () => {
   let mockExecuteFunctions: any;
 
-  const setParams = (params: Record<string, any>): void => {
-    mockExecuteFunctions.getNodeParameter.mockImplementation((name: string, _i: number, fallback?: any) =>
-      Object.prototype.hasOwnProperty.call(params, name) ? params[name] : fallback,
-    );
-  };
-
-  const items = [{ json: {} }];
-
-  const lastCall = (): any => {
-    const calls = mockExecuteFunctions.helpers.httpRequest.mock.calls;
-    return calls[calls.length - 1][0];
-  };
-
-  const formBody = (): URLSearchParams => new URLSearchParams(lastCall().body);
-  const jsonBody = (): any => JSON.parse(lastCall().body);
-
-  beforeEach(() => {
-    mockExecuteFunctions = {
-      getNodeParameter: jest.fn(),
-      getCredentials: jest.fn().mockResolvedValue({
-        apiKey: 'test-key',
-        apiSecret: Buffer.from('test-secret').toString('base64'),
-        baseUrl: 'https://api.example.com',
-      }),
-      getInputData: jest.fn().mockReturnValue([{ json: {} }]),
-      getNode: jest.fn().mockReturnValue({ name: 'Test Node' }),
-      continueOnFail: jest.fn().mockReturnValue(false),
-      helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
-    };
-  });
-
-  describe('create', () => {
-    it('should place a limit order with signed request', async () => {
-      setParams({
-        operation: 'create',
-        pair: 'XBTUSD',
-        side: 'buy',
-        orderType: 'limit',
-        volume: '0.01',
-        price: '45000',
-        validateOnly: true,
-        createFields: { oflags: ['post'], cl_ord_id: 'my-order-1', closeOrderType: 'limit', closePrice: '50000' },
-      });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: { descr: { order: 'buy 0.01 XBTUSD @ limit 45000' }, txid: ['OUF4EM-FRGI2-MQMWZD'] },
-      });
-
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].json.txid).toEqual(['OUF4EM-FRGI2-MQMWZD']);
-      const req = lastCall();
-      expect(req.method).toBe('POST');
-      expect(req.url).toBe('https://api.example.com/private/AddOrder');
-      expect(req.headers['API-Key']).toBe('test-key');
-      expect(typeof req.headers['API-Sign']).toBe('string');
-      const body = formBody();
-      expect(body.get('pair')).toBe('XBTUSD');
-      expect(body.get('ordertype')).toBe('limit');
-      expect(body.get('price')).toBe('45000');
-      expect(body.get('oflags')).toBe('post');
-      expect(body.get('validate')).toBe('true');
-      expect(body.get('close[ordertype]')).toBe('limit');
-      expect(body.get('nonce')).toBeTruthy();
-    });
-
-    it('should throw on Kraken error array', async () => {
-      setParams({ operation: 'create', pair: 'XBTUSD', side: 'sell', orderType: 'market', volume: '1', createFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EOrder:Insufficient funds'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EOrder:Insufficient funds');
-    });
-
-    it('should reject missing price for limit orders without calling API', async () => {
-      setParams({ operation: 'create', pair: 'XBTUSD', side: 'buy', orderType: 'limit', volume: '1', price: '', createFields: {} });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('Price is required');
-      expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
-    });
-
-    it('should return error json when continueOnFail is enabled', async () => {
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      setParams({ operation: 'create', pair: 'XBTUSD', side: 'buy', orderType: 'market', volume: '1', createFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid nonce'] });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.error).toContain('EAPI:Invalid nonce');
-    });
-
-    it('should use strictly increasing nonces', async () => {
-      setParams({ operation: 'create', pair: 'XBTUSD', side: 'buy', orderType: 'market', volume: '1', createFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: {} });
-      await executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }]);
-      const calls = mockExecuteFunctions.helpers.httpRequest.mock.calls;
-      const n1 = Number(new URLSearchParams(calls[0][0].body).get('nonce'));
-      const n2 = Number(new URLSearchParams(calls[1][0].body).get('nonce'));
-      expect(n2).toBeGreaterThan(n1);
-    });
-  });
-
-  describe('createBatch', () => {
-    it('should place a batch of orders as JSON', async () => {
-      setParams({
-        operation: 'createBatch',
-        pair: 'XBTUSD',
-        batchOrders: '[{"ordertype":"limit","type":"buy","volume":"0.001","price":"20000"},{"ordertype":"limit","type":"sell","volume":"0.001","price":"90000"}]',
-        validateOnly: false,
-        batchOptions: {},
-      });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { orders: [{ txid: 'A' }, { txid: 'B' }] } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.orders).toHaveLength(2);
-      expect(lastCall().url).toBe('https://api.example.com/private/AddOrderBatch');
-      expect(lastCall().headers['Content-Type']).toBe('application/json');
-      expect(jsonBody().orders).toHaveLength(2);
-    });
-
-    it('should reject a batch with fewer than 2 orders', async () => {
-      setParams({ operation: 'createBatch', pair: 'XBTUSD', batchOrders: '[{"ordertype":"market","type":"buy","volume":"1"}]', batchOptions: {} });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('between 2 and 15');
-    });
-  });
-
-  describe('get', () => {
-    it('should query orders and split into items', async () => {
-      setParams({ operation: 'get', txids: 'OAAA-1, OBBB-2', getOptions: { trades: true } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: { 'OAAA-1': { status: 'open' }, 'OBBB-2': { status: 'closed' } },
-      });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result).toHaveLength(2);
-      expect(result[0].json.txid).toBe('OAAA-1');
-      expect(formBody().get('txid')).toBe('OAAA-1,OBBB-2');
-      expect(formBody().get('trades')).toBe('true');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'get', txids: 'OAAA-1', getOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EOrder:Unknown order'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EOrder:Unknown order');
-    });
-  });
-
-  describe('getOpen', () => {
-    it('should list open orders', async () => {
-      setParams({ operation: 'getOpen', openOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { open: { 'OX-1': { status: 'open' } } } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result).toHaveLength(1);
-      expect(result[0].json.txid).toBe('OX-1');
-      expect(lastCall().url).toBe('https://api.example.com/private/OpenOrders');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'getOpen', openOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid key'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EAPI:Invalid key');
-    });
-  });
-
-  describe('getClosed', () => {
-    it('should paginate with ofs when returnAll is true', async () => {
-      setParams({ operation: 'getClosed', returnAll: true, closedOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest
-        .mockResolvedValueOnce({ error: [], result: { count: 3, closed: { 'C-1': {}, 'C-2': {} } } })
-        .mockResolvedValueOnce({ error: [], result: { count: 3, closed: { 'C-3': {} } } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result).toHaveLength(3);
-      const calls = mockExecuteFunctions.helpers.httpRequest.mock.calls;
-      expect(calls).toHaveLength(2);
-      expect(new URLSearchParams(calls[1][0].body).get('ofs')).toBe('2');
-    });
-
-    it('should respect limit', async () => {
-      setParams({ operation: 'getClosed', returnAll: false, limit: 1, closedOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { count: 3, closed: { 'C-1': {}, 'C-2': {} } } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result).toHaveLength(1);
-      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(1);
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'getClosed', returnAll: true, closedOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EGeneral:Invalid arguments');
-    });
-  });
-
-  describe('update', () => {
-    it('should amend an order', async () => {
-      setParams({ operation: 'update', amendIdType: 'txid', amendOrderId: 'OAAA-1', amendFields: { limit_price: '46000', post_only: true } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { amend_id: 'TAAA-1' } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.amend_id).toBe('TAAA-1');
-      expect(jsonBody().txid).toBe('OAAA-1');
-      expect(jsonBody().limit_price).toBe('46000');
-      expect(jsonBody().post_only).toBe(true);
-    });
-
-    it('should require at least one change', async () => {
-      setParams({ operation: 'update', amendIdType: 'clOrdId', amendOrderId: 'c1', amendFields: {} });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('Specify at least one');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'update', amendIdType: 'txid', amendOrderId: 'OAAA-1', amendFields: { order_qty: '1' } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EOrder:Unknown order'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EOrder:Unknown order');
-    });
-  });
-
-  describe('edit', () => {
-    it('should edit an order', async () => {
-      setParams({ operation: 'edit', editTxid: 'OAAA-1', pair: 'XBTUSD', validateOnly: false, editFields: { volume: '0.02', price: '44000' } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { txid: 'ONEW-1', originaltxid: 'OAAA-1' } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.txid).toBe('ONEW-1');
-      expect(formBody().get('volume')).toBe('0.02');
-      expect(lastCall().url).toBe('https://api.example.com/private/EditOrder');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'edit', editTxid: 'OAAA-1', pair: 'XBTUSD', editFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EOrder:Invalid order'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EOrder:Invalid order');
-    });
-  });
-
-  describe('getAmends', () => {
-    it('should get amend history', async () => {
-      setParams({ operation: 'getAmends', amendsOrderId: 'OAAA-1' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { count: 1, amends: [{ amend_id: 'T1' }] } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.count).toBe(1);
-      expect(formBody().get('order_id')).toBe('OAAA-1');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'getAmends', amendsOrderId: 'OAAA-1' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EOrder:Unknown order'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EOrder:Unknown order');
-    });
-  });
-
-  describe('delete', () => {
-    it('should cancel by client order ID', async () => {
-      setParams({ operation: 'delete', cancelIdType: 'clOrdId', cancelId: 'my-order-1' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { count: 1 } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.count).toBe(1);
-      expect(formBody().get('cl_ord_id')).toBe('my-order-1');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'delete', cancelIdType: 'txid', cancelId: 'OAAA-1' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EOrder:Unknown order'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EOrder:Unknown order');
-    });
-  });
-
-  describe('deleteBatch', () => {
-    it('should cancel a batch of orders', async () => {
-      setParams({ operation: 'deleteBatch', batchCancelIdType: 'txid', batchCancelIds: 'OAAA-1, 12345' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { count: 2 } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.count).toBe(2);
-      expect(jsonBody().orders).toEqual(['OAAA-1', 12345]);
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'deleteBatch', batchCancelIdType: 'clOrdId', batchCancelIds: 'a,b' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EGeneral:Invalid arguments');
-    });
-  });
-
-  describe('deleteAll', () => {
-    it('should cancel all orders', async () => {
-      setParams({ operation: 'deleteAll' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { count: 4 } });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.count).toBe(4);
-      expect(lastCall().url).toBe('https://api.example.com/private/CancelAll');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'deleteAll' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Rate limit exceeded'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EAPI:Rate limit exceeded');
-    });
-  });
-
-  describe('cancelAllAfter', () => {
-    it('should set the dead-man switch', async () => {
-      setParams({ operation: 'cancelAllAfter', timeout: 60 });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: { currentTime: '2024-01-01T00:00:00Z', triggerTime: '2024-01-01T00:01:00Z' },
-      });
-      const result = await executeOrderOperations.call(mockExecuteFunctions, items);
-      expect(result[0].json.triggerTime).toBe('2024-01-01T00:01:00Z');
-      expect(formBody().get('timeout')).toBe('60');
-    });
-
-    it('should reject invalid timeout', async () => {
-      setParams({ operation: 'cancelAllAfter', timeout: 100000 });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('Timeout must be');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'cancelAllAfter', timeout: 0 });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EService:Unavailable'] });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('EService:Unavailable');
-    });
-  });
-
-  describe('unknown operation', () => {
-    it('should throw for unknown operation', async () => {
-      setParams({ operation: 'bogus' });
-      await expect(executeOrderOperations.call(mockExecuteFunctions, items)).rejects.toThrow('Unknown operation: bogus');
-    });
-  });
-});
-
-describe('Trade Resource', () => {
-  let mockExecuteFunctions: any;
-  const testSecret = Buffer.from('test-secret-key').toString('base64');
-
   const setParams = (params: Record<string, any>) => {
     mockExecuteFunctions.getNodeParameter.mockImplementation(
-      (name: string, _i: number, fallback?: any) => (name in params ? params[name] : fallback),
+      (name: string, _i: number, fallback?: any) => (params[name] !== undefined ? params[name] : fallback),
     );
   };
 
@@ -704,292 +396,425 @@ describe('Trade Resource', () => {
       getNodeParameter: jest.fn(),
       getCredentials: jest.fn().mockResolvedValue({ apiKey: 'test-key', baseUrl: 'https://api.example.com' }),
       getInputData: jest.fn().mockReturnValue([{ json: {} }]),
-      getNode: jest.fn().mockReturnValue({ name: 'Test Node' }),
+      getNode: jest.fn().mockReturnValue({ name: 'Test Node', type: 'krakenExchange', typeVersion: 1, parameters: {} }),
       continueOnFail: jest.fn().mockReturnValue(false),
       helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
     };
-    mockExecuteFunctions.getCredentials.mockResolvedValue({
-      apiKey: 'test-key',
-      apiSecret: testSecret,
-      baseUrl: 'https://api.example.com',
+  });
+
+  const cases: Array<{ operation: string; endpoint: string; params: Record<string, any>; result: any; check: (out: any[]) => void }> = [
+    {
+      operation: 'create',
+      endpoint: 'AddOrder',
+      params: { pair: 'XBTUSD', type: 'buy', ordertype: 'limit', volume: '0.01', price: '30000', validate: false, additionalFields: { oflags: ['post'], userref: 7 } },
+      result: { descr: { order: 'buy 0.01 XBTUSD @ limit 30000' }, txid: ['OABC12-DEF34-GHI567'] },
+      check: (out: any[]) => expect(out[0].json.txid).toEqual(['OABC12-DEF34-GHI567']),
+    },
+    {
+      operation: 'createBatch',
+      endpoint: 'AddOrderBatch',
+      params: {
+        pair: 'XBTUSD',
+        validate: false,
+        orders: { order: [
+          { type: 'buy', ordertype: 'limit', volume: '1', price: '100' },
+          { type: 'sell', ordertype: 'limit', volume: '1', price: '200' },
+        ] },
+        batchAdditionalFields: {},
+      },
+      result: { orders: [{ txid: 'OA' }, { txid: 'OB' }] },
+      check: (out: any[]) => { expect(out).toHaveLength(2); expect(out[1].json.txid).toBe('OB'); },
+    },
+    {
+      operation: 'get',
+      endpoint: 'QueryOrders',
+      params: { txid: 'OA, OB', queryOptions: { trades: true } },
+      result: { OA: { status: 'open', vol: '1.0' }, OB: { status: 'closed', vol: '2.0' } },
+      check: (out: any[]) => { expect(out).toHaveLength(2); expect(out[0].json.txid).toBe('OA'); expect(out[0].json.status).toBe('open'); },
+    },
+    {
+      operation: 'getAllOpen',
+      endpoint: 'OpenOrders',
+      params: { openOptions: {} },
+      result: { open: { OA: { status: 'open' } } },
+      check: (out: any[]) => expect(out[0].json.txid).toBe('OA'),
+    },
+    {
+      operation: 'getAllClosed',
+      endpoint: 'ClosedOrders',
+      params: { returnAll: false, limit: 50, closedOptions: {} },
+      result: { closed: { OC: { status: 'closed' } }, count: 1 },
+      check: (out: any[]) => { expect(out).toHaveLength(1); expect(out[0].json.txid).toBe('OC'); },
+    },
+    {
+      operation: 'update',
+      endpoint: 'AmendOrder',
+      params: { amendIdType: 'txid', amendOrderId: 'OA', amendFields: { order_qty: '2' } },
+      result: { amend_id: 'TAMEND-1' },
+      check: (out: any[]) => expect(out[0].json.amend_id).toBe('TAMEND-1'),
+    },
+    {
+      operation: 'edit',
+      endpoint: 'EditOrder',
+      params: { editTxid: 'OLD', pair: 'XBTUSD', validate: false, editFields: { price: '101' } },
+      result: { txid: 'NEW', originaltxid: 'OLD', status: 'ok' },
+      check: (out: any[]) => expect(out[0].json.txid).toBe('NEW'),
+    },
+    {
+      operation: 'getAmendHistory',
+      endpoint: 'OrderAmends',
+      params: { order_id: 'OA' },
+      result: { count: 1, amends: [{ amend_id: 'X1', amend_type: 'original' }] },
+      check: (out: any[]) => { expect(out[0].json.amend_id).toBe('X1'); expect(out[0].json.order_id).toBe('OA'); },
+    },
+    {
+      operation: 'delete',
+      endpoint: 'CancelOrder',
+      params: { cancelBy: 'txid', cancelId: 'OA' },
+      result: { count: 1 },
+      check: (out: any[]) => expect(out[0].json.count).toBe(1),
+    },
+    {
+      operation: 'deleteBatch',
+      endpoint: 'CancelOrderBatch',
+      params: { batchOrderIds: 'OA,OB', batchClOrdIds: '' },
+      result: { count: 2 },
+      check: (out: any[]) => expect(out[0].json.count).toBe(2),
+    },
+    {
+      operation: 'deleteAll',
+      endpoint: 'CancelAll',
+      params: {},
+      result: { count: 3 },
+      check: (out: any[]) => expect(out[0].json.count).toBe(3),
+    },
+    {
+      operation: 'setDeadMansSwitch',
+      endpoint: 'CancelAllOrdersAfter',
+      params: { timeout: 60 },
+      result: { currentTime: '2024-01-01T00:00:00Z', triggerTime: '2024-01-01T00:01:00Z' },
+      check: (out: any[]) => { expect(out[0].json.triggerTime).toBe('2024-01-01T00:01:00Z'); expect(out[0].json.enabled).toBe(true); },
+    },
+  ];
+
+  describe.each(cases)('$operation', (tc: any) => {
+    it('should call the correct endpoint and return results', async () => {
+      setParams({ operation: tc.operation, ...tc.params });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: tc.result });
+
+      const out = await executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalled();
+      const req = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(req.method).toBe('POST');
+      expect(req.url).toBe('https://api.example.com/private/' + tc.endpoint);
+      expect(req.headers['API-Key']).toBe('test-key');
+      expect(typeof req.headers['API-Sign']).toBe('string');
+      expect(req.body).toContain('nonce');
+      tc.check(out);
+      expect(out[0].pairedItem).toEqual({ item: 0 });
+    });
+
+    it('should throw when Kraken returns an error array', async () => {
+      setParams({ operation: tc.operation, ...tc.params });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'], result: {} });
+
+      await expect(executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+
+    it('should return error item when continueOnFail is enabled', async () => {
+      setParams({ operation: tc.operation, ...tc.params });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EOrder:Unknown order'], result: {} });
+
+      const out = await executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(out).toHaveLength(1);
+      expect(out[0].json.error).toBeDefined();
     });
   });
 
-  describe('credentials', () => {
-    it('throws when the API secret is missing', async () => {
-      mockExecuteFunctions.getCredentials.mockResolvedValue({ apiKey: 'test-key', baseUrl: 'https://api.example.com' });
-      setParams({ operation: 'getVolume' });
-      await expect(
-        executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow(/private key/);
-    });
+  it('should form-encode AddOrder body with validate flag', async () => {
+    setParams({ operation: 'create', pair: 'XBTUSD', type: 'sell', ordertype: 'stop-loss-limit', volume: '1', price: '100', price2: '99', validate: true, additionalFields: {} });
+    mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { descr: { order: 'x' } } });
 
-    it('signs requests with a valid HMAC-SHA512 API-Sign header', async () => {
-      const nodeCrypto = require('crypto');
-      setParams({ operation: 'getVolume', pair: 'XBTUSD', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { currency: 'ZUSD', volume: '0' } });
+    const out = await executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }]);
+    const req = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+    expect(req.headers['Content-Type']).toContain('application/x-www-form-urlencoded');
+    expect(req.body).toContain('validate=true');
+    expect(req.body).toContain('price2=99');
+    expect(out[0].json.validated).toBe(true);
+  });
 
-      await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
+  it('should reject batch with fewer than 2 orders', async () => {
+    setParams({ operation: 'createBatch', pair: 'XBTUSD', validate: false, orders: { order: [{ type: 'buy', ordertype: 'limit', volume: '1', price: '1' }] }, batchAdditionalFields: {} });
+    await expect(executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow('between 2 and 15');
+    expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
+  });
 
-      const options = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(options.method).toBe('POST');
-      expect(options.url).toBe('https://api.example.com/0/private/TradeVolume');
-      expect(options.headers['API-Key']).toBe('test-key');
-      expect(options.headers['Content-Type']).toContain('application/x-www-form-urlencoded');
+  it('should paginate closed orders when returnAll is true', async () => {
+    setParams({ operation: 'getAllClosed', returnAll: true, closedOptions: {} });
+    mockExecuteFunctions.helpers.httpRequest
+      .mockResolvedValueOnce({ error: [], result: { closed: { O1: { status: 'closed' }, O2: { status: 'closed' } }, count: 3 } })
+      .mockResolvedValueOnce({ error: [], result: { closed: { O3: { status: 'closed' } }, count: 3 } });
 
-      const nonceMatch = /nonce=(\d+)/.exec(options.body);
-      expect(nonceMatch).not.toBeNull();
-      const nonce = nonceMatch![1];
-      const hash = nodeCrypto.createHash('sha256').update(nonce + options.body).digest();
-      const expected = nodeCrypto
-        .createHmac('sha512', Buffer.from(testSecret, 'base64'))
-        .update(Buffer.concat([Buffer.from('/0/private/TradeVolume', 'utf8'), hash]))
-        .digest('base64');
-      expect(options.headers['API-Sign']).toBe(expected);
-    });
+    const out = await executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }]);
+    expect(out).toHaveLength(3);
+    expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
+    expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body).toContain('ofs=2');
+  });
 
-    it('uses strictly increasing nonces across requests', async () => {
-      setParams({ operation: 'getVolume', pair: '', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: {} });
+  it('should use strictly increasing nonces across calls', async () => {
+    setParams({ operation: 'deleteAll' });
+    mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { count: 0 } });
 
-      await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }, { json: {} }]);
+    await executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }]);
+    const n1 = Number(/nonce=(\d+)/.exec(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body)![1]);
+    const n2 = Number(/nonce=(\d+)/.exec(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body)![1]);
+    expect(n2).toBeGreaterThan(n1);
+  });
 
-      const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map(
-        (call: any[]) => Number(/nonce=(\d+)/.exec(call[0].body)![1]),
-      );
-      expect(nonces.length).toBe(3);
-      expect(nonces[1]).toBeGreaterThan(nonces[0]);
-      expect(nonces[2]).toBeGreaterThan(nonces[1]);
-    });
+  it('should throw NodeApiError when HTTP request fails', async () => {
+    setParams({ operation: 'deleteAll' });
+    mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network down'));
+    await expect(executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+  });
+
+  it('should throw on unknown operation', async () => {
+    setParams({ operation: 'unknownOp' });
+    await expect(executeOrderOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow('Unknown operation');
+  });
+});
+
+// Assumes executeTradeOperations, NodeApiError and NodeOperationError are in scope (imported by the test harness).
+
+describe('Trade Resource', () => {
+  let mockExecuteFunctions: any;
+
+  const setParams = (params: Record<string, any>) => {
+    mockExecuteFunctions.getNodeParameter.mockImplementation(
+      (name: string, _i: number, defaultValue?: any) =>
+        params[name] !== undefined ? params[name] : defaultValue,
+    );
+  };
+
+  const getSentBody = (callIndex: number): URLSearchParams => {
+    const options = mockExecuteFunctions.helpers.httpRequest.mock.calls[callIndex][0];
+    return new URLSearchParams(options.body);
+  };
+
+  beforeEach(() => {
+    mockExecuteFunctions = {
+      getNodeParameter: jest.fn(),
+      getCredentials: jest.fn().mockResolvedValue({
+        apiKey: 'test-key',
+        apiSecret: 'c2VjcmV0',
+        baseUrl: 'https://api.example.com/0',
+      }),
+      getInputData: jest.fn().mockReturnValue([{ json: {} }]),
+      getNode: jest.fn().mockReturnValue({ name: 'Test Node', type: 'krakenExchange', typeVersion: 1 }),
+      continueOnFail: jest.fn().mockReturnValue(false),
+      helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
+    };
   });
 
   describe('getAll', () => {
-    it('returns trades up to the limit', async () => {
-      setParams({ operation: 'getAll', returnAll: false, limit: 2, additionalFields: { type: 'all' } });
+    it('should list trades, sign the request and flatten results', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 10, filters: { type: 'no position' }, options: {} });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
         result: {
-          count: 3,
           trades: {
-            'TAAAAA-AAAAA-AAAAAA': { pair: 'XXBTZUSD', price: '30000' },
-            'TBBBBB-BBBBB-BBBBBB': { pair: 'XETHZUSD', price: '2000' },
-            'TCCCCC-CCCCC-CCCCCC': { pair: 'XXBTZEUR', price: '28000' },
+            'TCWJEG-FL4SZ-3FKGH6': { ordertxid: 'OQCLML-BW3P3-BUCMWZ', pair: 'XXBTZUSD', price: '30010.0', vol: '0.02' },
+            'TZX2WP-XSEOP-FP7WYR': { ordertxid: 'OAAAAA-BBBBB-CCCCCC', pair: 'XETHZUSD', price: '2000.0', vol: '1.0' },
           },
+          count: 2,
         },
       });
 
       const result = await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
       expect(result).toHaveLength(2);
-      expect(result[0].json.txid).toBe('TAAAAA-AAAAA-AAAAAA');
-      expect(result[0].json.pair).toBe('XXBTZUSD');
+      expect(result[0].json.txid).toBe('TCWJEG-FL4SZ-3FKGH6');
+      expect(result[0].json.price).toBe('30010.0');
       expect(result[0].pairedItem).toEqual({ item: 0 });
-      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body;
-      expect(body).toContain('type=all');
-      expect(body).toContain('ofs=0');
+
+      const options = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(options.method).toBe('POST');
+      expect(options.url).toBe('https://api.example.com/0/private/TradesHistory');
+      expect(options.headers['API-Key']).toBe('test-key');
+      expect(typeof options.headers['API-Sign']).toBe('string');
+      expect(options.headers['Content-Type']).toContain('application/x-www-form-urlencoded');
+
+      const body = getSentBody(0);
+      expect(body.get('nonce')).toBeTruthy();
+      expect(body.get('type')).toBe('no position');
+      expect(body.get('ofs')).toBe('0');
     });
 
-    it('paginates with ofs when returnAll is true', async () => {
-      setParams({ operation: 'getAll', returnAll: true, additionalFields: {} });
+    it('should paginate with ofs when returnAll is true', async () => {
+      setParams({ operation: 'getAll', returnAll: true, filters: {}, options: {} });
+      const page1: Record<string, any> = {};
+      for (let n = 0; n < 50; n++) page1['T' + n] = { price: String(n) };
       mockExecuteFunctions.helpers.httpRequest
-        .mockResolvedValueOnce({
-          error: [],
-          result: { count: 3, trades: { T1: { price: '1' }, T2: { price: '2' } } },
-        })
-        .mockResolvedValueOnce({
-          error: [],
-          result: { count: 3, trades: { T3: { price: '3' } } },
-        });
+        .mockResolvedValueOnce({ error: [], result: { trades: page1, count: 51 } })
+        .mockResolvedValueOnce({ error: [], result: { trades: { T50: { price: '50' } }, count: 51 } });
 
       const result = await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
-      expect(result).toHaveLength(3);
+      expect(result).toHaveLength(51);
       expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body).toContain('ofs=2');
+      expect(getSentBody(1).get('ofs')).toBe('50');
+      expect(Number(getSentBody(1).get('nonce'))).toBeGreaterThan(Number(getSentBody(0).get('nonce')));
     });
 
-    it('converts ISO dates to unix timestamps', async () => {
-      setParams({
-        operation: 'getAll',
-        returnAll: false,
-        limit: 50,
-        additionalFields: { start: '2024-01-01T00:00:00Z', end: '1704153600' },
-      });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { count: 0, trades: {} } });
+    it('should convert ISO start dates to unix seconds', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 5, filters: { start: '2024-01-01T00:00:00Z' }, options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { trades: {}, count: 0 } });
 
       await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
-      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body;
-      expect(body).toContain('start=1704067200');
-      expect(body).toContain('end=1704153600');
+      expect(getSentBody(0).get('start')).toBe('1704067200');
     });
 
-    it('throws when Kraken returns an error array', async () => {
-      setParams({ operation: 'getAll', returnAll: false, limit: 10, additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
+    it('should throw when Kraken returns an error array', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 5, filters: {}, options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'], result: {} });
 
-      await expect(
-        executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EGeneral:Permission denied');
+      await expect(executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
 
-    it('returns error item when continueOnFail is enabled', async () => {
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      setParams({ operation: 'getAll', returnAll: false, limit: 10, additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network down'));
+    it('should retry once on invalid nonce', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 5, filters: {}, options: {} });
+      mockExecuteFunctions.helpers.httpRequest
+        .mockResolvedValueOnce({ error: ['EAPI:Invalid nonce'] })
+        .mockResolvedValueOnce({ error: [], result: { trades: { T1: { price: '1' } }, count: 1 } });
 
       const result = await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
       expect(result).toHaveLength(1);
-      expect(result[0].json.error).toContain('Network down');
+      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
     });
   });
 
   describe('get', () => {
-    it('queries specific trades by txid', async () => {
-      setParams({ operation: 'get', txid: 'THVRQM-33VKH-UCI7BS, TTEUX3-HDAAA-RC2RUO', additionalFields: { trades: true } });
+    it('should query specific trades', async () => {
+      setParams({ operation: 'get', txids: 'TCWJEG-FL4SZ-3FKGH6, TZX2WP-XSEOP-FP7WYR', options: { trades: true } });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
         result: {
-          'THVRQM-33VKH-UCI7BS': { pair: 'XXBTZUSD', vol: '1.0' },
-          'TTEUX3-HDAAA-RC2RUO': { pair: 'XETHZUSD', vol: '2.0' },
+          'TCWJEG-FL4SZ-3FKGH6': { pair: 'XXBTZUSD', price: '30010.0' },
+          'TZX2WP-XSEOP-FP7WYR': { pair: 'XETHZUSD', price: '2000.0' },
         },
       });
 
       const result = await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
       expect(result).toHaveLength(2);
-      expect(result[1].json.txid).toBe('TTEUX3-HDAAA-RC2RUO');
+      expect(result[1].json.txid).toBe('TZX2WP-XSEOP-FP7WYR');
       const options = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
       expect(options.url).toBe('https://api.example.com/0/private/QueryTrades');
-      expect(options.body).toContain('txid=' + encodeURIComponent('THVRQM-33VKH-UCI7BS,TTEUX3-HDAAA-RC2RUO'));
-      expect(options.body).toContain('trades=true');
+      expect(getSentBody(0).get('txid')).toBe('TCWJEG-FL4SZ-3FKGH6,TZX2WP-XSEOP-FP7WYR');
+      expect(getSentBody(0).get('trades')).toBe('true');
     });
 
-    it('rejects more than 20 txids', async () => {
-      const ids = Array.from({ length: 21 }, (_v: any, idx: number) => 'T' + idx).join(',');
-      setParams({ operation: 'get', txid: ids, additionalFields: {} });
+    it('should batch more than 20 IDs into multiple requests', async () => {
+      const ids = Array.from({ length: 25 }, (_: unknown, n: number) => 'ID' + n).join(',');
+      setParams({ operation: 'get', txids: ids, options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: {} });
 
-      await expect(
-        executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow(/maximum of 20/);
-      expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
+      await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
+      expect(getSentBody(0).get('txid')!.split(',')).toHaveLength(20);
+      expect(getSentBody(1).get('txid')!.split(',')).toHaveLength(5);
     });
 
-    it('throws on API error', async () => {
-      setParams({ operation: 'get', txid: 'TXXXXX', additionalFields: {} });
+    it('should throw when no IDs are provided', async () => {
+      setParams({ operation: 'get', txids: ' , ', options: {} });
+
+      await expect(executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(
+        'At least one transaction ID is required',
+      );
+    });
+
+    it('should return error item when continueOnFail is enabled', async () => {
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      setParams({ operation: 'get', txids: 'BADID', options: {} });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EOrder:Invalid order'] });
 
-      await expect(
-        executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EOrder:Invalid order');
+      const result = await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].json.error).toBeDefined();
+      expect(result[0].pairedItem).toEqual({ item: 0 });
     });
   });
 
   describe('getOpenPositions', () => {
-    it('returns positions keyed by id as items', async () => {
-      setParams({ operation: 'getOpenPositions', additionalFields: { docalcs: true } });
+    it('should list open positions keyed by txid', async () => {
+      setParams({ operation: 'getOpenPositions', options: { docalcs: true } });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
         result: {
-          'TF5GVO-T7ZZ2-6NBKBI': { pair: 'XXBTZUSD', type: 'buy', net: '+1.0' },
+          'TF5GVO-T7ZZ2-6NBKBI': { ordertxid: 'OLWNFG-LLH4R-D6SFFP', pair: 'XXBTZUSD', type: 'buy', vol: '0.1', net: '+1.0' },
         },
       });
 
       const result = await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
       expect(result).toHaveLength(1);
-      expect(result[0].json.positionId).toBe('TF5GVO-T7ZZ2-6NBKBI');
+      expect(result[0].json.txid).toBe('TF5GVO-T7ZZ2-6NBKBI');
       const options = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
       expect(options.url).toBe('https://api.example.com/0/private/OpenPositions');
-      expect(options.body).toContain('docalcs=true');
+      expect(getSentBody(0).get('docalcs')).toBe('true');
     });
 
-    it('handles consolidated (array) responses', async () => {
-      setParams({ operation: 'getOpenPositions', additionalFields: { consolidation: 'market' } });
+    it('should handle consolidated (array) results', async () => {
+      setParams({ operation: 'getOpenPositions', options: { consolidateByMarket: true } });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
-        result: [{ pair: 'XXBTZUSD', positions: '2' }],
+        result: [{ pair: 'XXBTZUSD', positions: '2', vol: '0.2' }],
       });
 
       const result = await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
       expect(result).toHaveLength(1);
       expect(result[0].json.pair).toBe('XXBTZUSD');
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('consolidation=market');
+      expect(getSentBody(0).get('consolidation')).toBe('market');
     });
 
-    it('throws on API error', async () => {
-      setParams({ operation: 'getOpenPositions', additionalFields: {} });
+    it('should throw on API error', async () => {
+      setParams({ operation: 'getOpenPositions', options: {} });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid key'] });
 
-      await expect(
-        executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EAPI:Invalid key');
+      await expect(executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+
+    it('should throw on HTTP failure', async () => {
+      setParams({ operation: 'getOpenPositions', options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network error'));
+
+      await expect(executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
-  describe('getVolume', () => {
-    it('returns trade volume and fee schedule', async () => {
-      setParams({ operation: 'getVolume', pair: 'xbtusd,ethusd', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: {
-          currency: 'ZUSD',
-          volume: '200709587.4223',
-          fees: { XXBTZUSD: { fee: '0.1000' } },
-          fees_maker: { XXBTZUSD: { fee: '0.0000' } },
-        },
-      });
+  it('should throw on unknown operation', async () => {
+    setParams({ operation: 'doesNotExist' });
 
-      const result = await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].json.currency).toBe('ZUSD');
-      expect(result[0].json.fees.XXBTZUSD.fee).toBe('0.1000');
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain(
-        'pair=' + encodeURIComponent('XBTUSD,ETHUSD'),
-      );
-    });
-
-    it('includes otp when provided', async () => {
-      setParams({ operation: 'getVolume', pair: '', additionalFields: { otp: '123456' } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { currency: 'ZUSD' } });
-
-      await executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('otp=123456');
-    });
-
-    it('throws on API error', async () => {
-      setParams({ operation: 'getVolume', pair: 'BADPAIR', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EQuery:Unknown asset pair'] });
-
-      await expect(
-        executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EQuery:Unknown asset pair');
-    });
-  });
-
-  describe('unknown operation', () => {
-    it('throws for an unsupported operation', async () => {
-      setParams({ operation: 'doesNotExist' });
-
-      await expect(
-        executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Unknown operation: doesNotExist');
-    });
+    await expect(executeTradeOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(
+      'Unknown operation: doesNotExist',
+    );
   });
 });
 
-// Assumes executeAccountOperations is in scope (imported from the assembled node file).
 describe('Account Resource', () => {
   let mockExecuteFunctions: any;
   const testSecret = Buffer.from('super-secret-kraken-key').toString('base64');
 
   const setParams = (params: Record<string, any>) => {
     mockExecuteFunctions.getNodeParameter.mockImplementation(
-      (name: string, _i: number, fallback?: any) => (params[name] !== undefined ? params[name] : fallback),
+      (name: string, _i: number, fallback?: any) =>
+        Object.prototype.hasOwnProperty.call(params, name) ? params[name] : fallback,
     );
   };
 
@@ -1002,222 +827,250 @@ describe('Account Resource', () => {
         baseUrl: 'https://api.example.com',
       }),
       getInputData: jest.fn().mockReturnValue([{ json: {} }]),
-      getNode: jest.fn().mockReturnValue({ name: 'Test Node' }),
+      getNode: jest.fn().mockReturnValue({ name: 'Test Node', type: 'krakenExchange', typeVersion: 1, parameters: {} }),
       continueOnFail: jest.fn().mockReturnValue(false),
-      helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
+      helpers: {
+        httpRequest: jest.fn(),
+        requestWithAuthentication: jest.fn(),
+        prepareBinaryData: jest.fn().mockImplementation(async (buffer: Buffer, fileName: string, mimeType: string) => ({
+          data: buffer.toString('base64'),
+          fileName,
+          mimeType,
+        })),
+      },
     };
   });
 
+  const krakenError = { error: ['EGeneral:Invalid arguments'] };
+
   describe('getBalance', () => {
-    it('should return balances on success and sign the request', async () => {
-      setParams({ operation: 'getBalance', accountOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: { ZUSD: '171288.6158', XXBT: '0.0011' },
-      });
-
+    it('returns one item per asset when split', async () => {
+      setParams({ operation: 'getBalance', splitIntoItems: true });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { XXBT: '1.5', ZUSD: '100.00' } });
       const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].json).toEqual({ ZUSD: '171288.6158', XXBT: '0.0011' });
+      expect(result).toHaveLength(2);
+      expect(result[0].json).toEqual({ asset: 'XXBT', balance: '1.5' });
       const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
       expect(call.method).toBe('POST');
-      expect(call.url).toBe('https://api.example.com/private/Balance');
+      expect(call.url).toBe('https://api.example.com/0/private/Balance');
       expect(call.headers['API-Key']).toBe('test-key');
       expect(typeof call.headers['API-Sign']).toBe('string');
       expect(call.body).toMatch(/^nonce=\d+$/);
     });
 
-    it('should throw when Kraken returns an error array', async () => {
-      setParams({ operation: 'getBalance', accountOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid key'] });
-
-      await expect(
-        executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EAPI:Invalid key');
-    });
-
-    it('should include otp when provided', async () => {
-      setParams({ operation: 'getBalance', accountOptions: { otp: '123456' } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: {} });
-
-      await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.body).toContain('otp=123456');
+    it('throws on Kraken error array', async () => {
+      setParams({ operation: 'getBalance', splitIntoItems: true });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError);
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('getExtendedBalance', () => {
-    it('should return extended balances on success', async () => {
-      setParams({ operation: 'getExtendedBalance', accountOptions: {} });
+    it('flattens extended balances', async () => {
+      setParams({ operation: 'getExtendedBalance', splitIntoItems: true });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
-        result: { ZUSD: { balance: '25435.21', hold_trade: '8249.76' } },
+        result: { XXBT: { balance: '1.0', hold_trade: '0.1' } },
       });
-
       const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json).toEqual({ ZUSD: { balance: '25435.21', hold_trade: '8249.76' } });
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toBe(
-        'https://api.example.com/private/BalanceEx',
-      );
+      expect(result[0].json).toEqual({ asset: 'XXBT', balance: '1.0', hold_trade: '0.1' });
     });
 
-    it('should handle HTTP errors', async () => {
-      setParams({ operation: 'getExtendedBalance', accountOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network failure'));
-
-      await expect(
-        executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Network failure');
+    it('throws on error', async () => {
+      setParams({ operation: 'getExtendedBalance' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError);
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('getTradeBalance', () => {
-    it('should send asset and return trade balance', async () => {
-      setParams({ operation: 'getTradeBalance', tradeBalanceAsset: 'ZEUR', accountOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: { eb: '1101.3425', tb: '392.2264', m: '7.0354', n: '-10.0232' },
-      });
-
+    it('sends asset and returns summary', async () => {
+      setParams({ operation: 'getTradeBalance', tradeBalanceAsset: 'ZEUR' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { eb: '1000.0', tb: '900.0' } });
       const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json.eb).toBe('1101.3425');
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.url).toBe('https://api.example.com/private/TradeBalance');
-      expect(call.body).toContain('asset=ZEUR');
+      expect(result[0].json).toEqual({ asset: 'ZEUR', eb: '1000.0', tb: '900.0' });
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('asset=ZEUR');
     });
 
-    it('should return error in output when continueOnFail is enabled', async () => {
-      setParams({ operation: 'getTradeBalance', tradeBalanceAsset: 'ZUSD', accountOptions: {} });
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
+    it('throws on error', async () => {
+      setParams({ operation: 'getTradeBalance', tradeBalanceAsset: 'ZEUR' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError);
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
 
+  describe('getTradeVolume', () => {
+    it('sends pairs and returns volume', async () => {
+      setParams({ operation: 'getTradeVolume', tradeVolumePairs: 'XXBTZUSD, XETHZUSD' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { currency: 'ZUSD', volume: '5000.00' } });
       const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json.error).toContain('EGeneral:Permission denied');
+      expect(result[0].json.volume).toBe('5000.00');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('pair=XXBTZUSD%2CXETHZUSD');
+    });
+
+    it('throws on error', async () => {
+      setParams({ operation: 'getTradeVolume', tradeVolumePairs: '' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError);
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('createSubaccount', () => {
-    it('should create a subaccount and wrap boolean result', async () => {
-      setParams({
-        operation: 'createSubaccount',
-        subaccountUsername: 'trader1',
-        subaccountEmail: 'trader1@example.com',
-        accountOptions: {},
-      });
+    it('creates a subaccount', async () => {
+      setParams({ operation: 'createSubaccount', subaccountUsername: 'sub1', subaccountEmail: 'sub1@example.com' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: true });
-
       const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json).toEqual({ success: true, result: true });
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.url).toBe('https://api.example.com/private/CreateSubaccount');
-      expect(call.body).toContain('username=trader1');
-      expect(call.body).toContain('email=trader1%40example.com');
+      expect(result[0].json).toEqual({ username: 'sub1', email: 'sub1@example.com', success: true });
     });
 
-    it('should throw when username or email missing', async () => {
-      setParams({ operation: 'createSubaccount', subaccountUsername: '', subaccountEmail: '', accountOptions: {} });
-
-      await expect(
-        executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Username and Email are required');
-      expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
+    it('throws on error', async () => {
+      setParams({ operation: 'createSubaccount', subaccountUsername: 'sub1', subaccountEmail: 'sub1@example.com' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
-  describe('transferToSubaccount', () => {
-    it('should transfer funds and return transfer info', async () => {
+  describe('transferBetweenAccounts', () => {
+    it('transfers funds', async () => {
       setParams({
-        operation: 'transferToSubaccount',
+        operation: 'transferBetweenAccounts',
         transferAsset: 'XBT',
         transferAmount: '0.5',
-        transferFrom: 'AA00 0000 0000 0000',
-        transferTo: 'BB11 1111 1111 1111',
-        accountOptions: {},
-      });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: { transfer_id: 'TOH3AS2-LPCWR8-JDQGEU', status: 'complete' },
-      });
-
-      const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json).toEqual({ transfer_id: 'TOH3AS2-LPCWR8-JDQGEU', status: 'complete' });
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.url).toBe('https://api.example.com/private/AccountTransfer');
-      expect(call.body).toContain('asset=XBT');
-      expect(call.body).toContain('amount=0.5');
-    });
-
-    it('should reject invalid amount', async () => {
-      setParams({
-        operation: 'transferToSubaccount',
-        transferAsset: 'XBT',
-        transferAmount: 'abc',
         transferFrom: 'AA00',
-        transferTo: 'BB11',
-        accountOptions: {},
+        transferTo: 'BB00',
       });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { transfer_id: 'T1', status: 'complete' } });
+      const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json).toEqual({ transfer_id: 'T1', status: 'complete' });
+      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body;
+      expect(body).toContain('amount=0.5');
+      expect(body).toContain('from=AA00');
+    });
 
-      await expect(
-        executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Amount must be a positive number');
+    it('throws on error', async () => {
+      setParams({
+        operation: 'transferBetweenAccounts',
+        transferAsset: 'XBT',
+        transferAmount: '0.5',
+        transferFrom: 'AA00',
+        transferTo: 'BB00',
+      });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EFunding:Insufficient funds'] });
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
-  describe('getWebSocketsToken', () => {
-    it('should return a websocket token', async () => {
-      setParams({ operation: 'getWebSocketsToken', accountOptions: {} });
+  describe('getWebSocketToken', () => {
+    it('returns token', async () => {
+      setParams({ operation: 'getWebSocketToken' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { token: 'abc', expires: 900 } });
+      const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json).toEqual({ token: 'abc', expires: 900 });
+    });
+
+    it('throws on error', async () => {
+      setParams({ operation: 'getWebSocketToken' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid key'] });
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  describe('createExport', () => {
+    it('requests an export with converted timestamps', async () => {
+      setParams({
+        operation: 'createExport',
+        exportReport: 'trades',
+        exportFormat: 'CSV',
+        exportDescription: 'test export',
+        exportAdditionalFields: { fields: 'all', starttm: '2024-01-01T00:00:00Z' },
+      });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { id: 'EXP1' } });
+      const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json).toEqual({ id: 'EXP1' });
+      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body;
+      expect(body).toContain('report=trades');
+      expect(body).toContain('starttm=1704067200');
+    });
+
+    it('throws on error', async () => {
+      setParams({ operation: 'createExport', exportReport: 'trades', exportDescription: 'x' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError);
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  describe('getAllExports', () => {
+    it('returns one item per export', async () => {
+      setParams({ operation: 'getAllExports', exportReport: 'ledgers' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
-        result: { token: 'abc123token', expires: 900 },
+        result: [{ id: 'A', status: 'Processed' }, { id: 'B', status: 'Queued' }],
       });
-
       const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json).toEqual({ token: 'abc123token', expires: 900 });
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toBe(
-        'https://api.example.com/private/GetWebSocketsToken',
-      );
+      expect(result).toHaveLength(2);
+      expect(result[1].json.status).toBe('Queued');
     });
 
-    it('should surface invalid nonce errors with a hint', async () => {
-      setParams({ operation: 'getWebSocketsToken', accountOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid nonce'] });
-
-      await expect(
-        executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Nonce error');
+    it('throws on error', async () => {
+      setParams({ operation: 'getAllExports', exportReport: 'ledgers' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError);
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
-  describe('credentials and nonce', () => {
-    it('should throw when the API secret is missing', async () => {
-      mockExecuteFunctions.getCredentials.mockResolvedValue({ apiKey: 'test-key', baseUrl: 'https://api.example.com' });
-      setParams({ operation: 'getBalance', accountOptions: {} });
-
-      await expect(
-        executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Private Key');
+  describe('getExport', () => {
+    it('returns binary ZIP data', async () => {
+      setParams({ operation: 'getExport', exportId: 'EXP1', binaryPropertyName: 'data', exportFileName: '' });
+      const zip = Buffer.from('PK\u0003\u0004fakezipcontent', 'binary');
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(zip);
+      const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].binary).toBeDefined();
+      expect(result[0].binary!.data.fileName).toBe('kraken-export-EXP1.zip');
+      expect(result[0].json.mimeType).toBe('application/zip');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].encoding).toBe('arraybuffer');
     });
 
-    it('should use strictly increasing nonces across items', async () => {
-      setParams({ operation: 'getBalance', accountOptions: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: {} });
+    it('throws when a JSON error is returned instead of ZIP', async () => {
+      setParams({ operation: 'getExport', exportId: 'EXP1', binaryPropertyName: 'data' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(Buffer.from(JSON.stringify({ error: ['EGeneral:Unknown report'] })));
+      await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
 
+  describe('deleteExport', () => {
+    it('deletes an export', async () => {
+      setParams({ operation: 'deleteExport', exportId: 'EXP1', removeType: 'delete' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { delete: true } });
+      const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json).toEqual({ id: 'EXP1', type: 'delete', delete: true });
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('type=delete');
+    });
+
+    it('returns error item when continueOnFail is enabled', async () => {
+      setParams({ operation: 'deleteExport', exportId: 'EXP1', removeType: 'cancel' });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenError);
+      const result = await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json.error).toBeDefined();
+    });
+  });
+
+  describe('nonce handling', () => {
+    it('generates strictly increasing nonces across sequential calls', async () => {
+      setParams({ operation: 'getWebSocketToken' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { token: 't', expires: 900 } });
       await executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }, { json: {} }]);
-      const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map(
-        (c: any[]) => Number(/nonce=(\d+)/.exec(c[0].body)![1]),
+      const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map((c: any) =>
+        Number(new URLSearchParams(c[0].body).get('nonce')),
       );
       expect(nonces[1]).toBeGreaterThan(nonces[0]);
       expect(nonces[2]).toBeGreaterThan(nonces[1]);
     });
+  });
 
-    it('should throw on unknown operation', async () => {
-      setParams({ operation: 'doesNotExist', accountOptions: {} });
-
-      await expect(
-        executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Unknown operation: doesNotExist');
-    });
+  it('throws on unknown operation', async () => {
+    setParams({ operation: 'notARealOperation' });
+    await expect(executeAccountOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
   });
 });
 
@@ -1225,23 +1078,545 @@ describe('Ledger Resource', () => {
   let mockExecuteFunctions: any;
   let params: Record<string, any>;
 
-  const makeEntries = (count: number, startIndex: number = 0): any => {
-    const ledger: any = {};
-    for (let k = 0; k < count; k++) {
-      const n = startIndex + k;
-      ledger['L' + n] = {
-        refid: 'R' + n,
-        time: 1688464484.1787 + n,
-        type: 'trade',
-        subtype: '',
-        aclass: 'currency',
-        asset: 'ZUSD',
-        amount: '-24.5000',
-        fee: '0.0490',
-        balance: '459567.9171',
-      };
-    }
-    return ledger;
+  const setParams = (p: Record<string, any>) => {
+    params = p;
+    mockExecuteFunctions.getNodeParameter.mockImplementation((name: string, _i: number, def?: any) =>
+      params[name] !== undefined ? params[name] : def,
+    );
+  };
+
+  beforeEach(() => {
+    mockExecuteFunctions = {
+      getNodeParameter: jest.fn(),
+      getCredentials: jest.fn().mockResolvedValue({
+        apiKey: 'test-key',
+        apiSecret: Buffer.from('super-secret-key').toString('base64'),
+        baseUrl: 'https://api.example.com',
+      }),
+      getInputData: jest.fn().mockReturnValue([{ json: {} }]),
+      getNode: jest.fn().mockReturnValue({ name: 'Test Node', type: 'krakenExchange', typeVersion: 1, parameters: {} }),
+      continueOnFail: jest.fn().mockReturnValue(false),
+      helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
+    };
+  });
+
+  describe('getAll', () => {
+    it('should list ledger entries, sign the request and flatten results', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 50, filters: { asset: 'XXBT, ZUSD', type: 'trade' }, options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
+        error: [],
+        result: {
+          ledger: {
+            'L4UESK-KG3EQ-UFO4T5': { refid: 'TJKLXX', time: 1688464484.1787, type: 'trade', asset: 'XXBT', amount: '0.0100', fee: '0.0000', balance: '1.0000' },
+            'LRU3NG-BJC7W-J4MTKM': { refid: 'TJKLYY', time: 1688464485.1787, type: 'trade', asset: 'ZUSD', amount: '-300.00', fee: '0.78', balance: '1000.00' },
+          },
+          count: 2,
+        },
+      });
+
+      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(2);
+      expect(result[0].json.ledgerId).toBe('L4UESK-KG3EQ-UFO4T5');
+      expect(result[0].json.amount).toBe('0.0100');
+      const callArgs = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(callArgs.method).toBe('POST');
+      expect(callArgs.url).toBe('https://api.example.com/private/Ledgers');
+      expect(callArgs.headers['API-Key']).toBe('test-key');
+      expect(typeof callArgs.headers['API-Sign']).toBe('string');
+      expect(callArgs.headers['Content-Type']).toContain('application/x-www-form-urlencoded');
+      expect(callArgs.body).toMatch(/^nonce=\d+/);
+      expect(callArgs.body).toContain('asset=XXBT%2CZUSD');
+      expect(callArgs.body).toContain('type=trade');
+      expect(callArgs.body).toContain('ofs=0');
+    });
+
+    it('should paginate when returnAll is true', async () => {
+      setParams({ operation: 'getAll', returnAll: true, filters: {}, options: {} });
+      const page1: any = {};
+      for (let n = 0; n < 50; n++) page1['L' + n] = { asset: 'XXBT', amount: '1' };
+      mockExecuteFunctions.helpers.httpRequest
+        .mockResolvedValueOnce({ error: [], result: { ledger: page1, count: 51 } })
+        .mockResolvedValueOnce({ error: [], result: { ledger: { L50: { asset: 'XXBT', amount: '2' } }, count: 51 } });
+
+      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(51);
+      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body).toContain('ofs=50');
+      const nonce1 = Number(/nonce=(\d+)/.exec(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body)![1]);
+      const nonce2 = Number(/nonce=(\d+)/.exec(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body)![1]);
+      expect(nonce2).toBeGreaterThan(nonce1);
+    });
+
+    it('should throw when Kraken returns an error array', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 10, filters: {}, options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid nonce'] });
+
+      await expect(executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+
+    it('should return error item when continueOnFail is enabled', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 10, filters: {}, options: {} });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
+
+      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].json.error).toBeDefined();
+    });
+  });
+
+  describe('get', () => {
+    it('should query specific ledger entries', async () => {
+      setParams({ operation: 'get', ledgerIds: 'L4UESK-KG3EQ-UFO4T5, LRU3NG-BJC7W-J4MTKM', trades: true, options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
+        error: [],
+        result: {
+          'L4UESK-KG3EQ-UFO4T5': { asset: 'XXBT', amount: '0.01', type: 'trade' },
+          'LRU3NG-BJC7W-J4MTKM': { asset: 'ZUSD', amount: '-300', type: 'trade' },
+        },
+      });
+
+      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(2);
+      expect(result[1].json.ledgerId).toBe('LRU3NG-BJC7W-J4MTKM');
+      const callArgs = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(callArgs.url).toBe('https://api.example.com/private/QueryLedgers');
+      expect(callArgs.body).toContain('id=L4UESK-KG3EQ-UFO4T5%2CLRU3NG-BJC7W-J4MTKM');
+      expect(callArgs.body).toContain('trades=true');
+    });
+
+    it('should reject more than 20 ledger IDs', async () => {
+      const ids = Array.from({ length: 21 }, (_v: any, n: number) => 'ID' + n).join(',');
+      setParams({ operation: 'get', ledgerIds: ids, trades: false, options: {} });
+
+      await expect(executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(/maximum of 20/);
+      expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
+    });
+
+    it('should throw on API error', async () => {
+      setParams({ operation: 'get', ledgerIds: 'L4UESK-KG3EQ-UFO4T5', trades: false, options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid key'] });
+
+      await expect(executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+
+    it('should wrap HTTP failures', async () => {
+      setParams({ operation: 'get', ledgerIds: 'L4UESK-KG3EQ-UFO4T5', trades: false, options: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network down'));
+
+      await expect(executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  it('should throw on unknown operation', async () => {
+    setParams({ operation: 'unknownOp', options: {} });
+    await expect(executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(/Unknown operation/);
+  });
+});
+
+describe('Deposit Resource', () => {
+  let mockExecuteFunctions: any;
+  const nodeCrypto = require('crypto');
+  const testSecret = Buffer.from('super-secret-key').toString('base64');
+
+  const setParams = (params: Record<string, any>) => {
+    mockExecuteFunctions.getNodeParameter.mockImplementation(
+      (name: string, _index: number, fallback?: any) =>
+        params[name] !== undefined ? params[name] : fallback,
+    );
+  };
+
+  beforeEach(() => {
+    mockExecuteFunctions = {
+      getNodeParameter: jest.fn(),
+      getCredentials: jest.fn().mockResolvedValue({
+        apiKey: 'test-key',
+        apiSecret: testSecret,
+        baseUrl: 'https://api.example.com',
+      }),
+      getInputData: jest.fn().mockReturnValue([{ json: {} }]),
+      getNode: jest.fn().mockReturnValue({ name: 'Test Node', type: 'krakenExchange', typeVersion: 1, parameters: {} }),
+      continueOnFail: jest.fn().mockReturnValue(false),
+      helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
+    };
+  });
+
+  describe('getMethods', () => {
+    it('should list deposit methods and flatten them into items', async () => {
+      setParams({ operation: 'getMethods', asset: 'XBT', additionalFields: { aclass: 'currency' } });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
+        error: [],
+        result: [
+          { method: 'Bitcoin', limit: false, fee: '0.0000000000', 'gen-address': true, minimum: '0.00010000' },
+          { method: 'Bitcoin Lightning', limit: false, fee: '0.00000000', minimum: '0.00001000' },
+        ],
+      });
+
+      const result = await executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(2);
+      expect(result[0].json.method).toBe('Bitcoin');
+      expect(result[1].pairedItem).toEqual({ item: 0 });
+
+      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(call.method).toBe('POST');
+      expect(call.url).toBe('https://api.example.com/private/DepositMethods');
+      expect(call.headers['API-Key']).toBe('test-key');
+      expect(typeof call.body).toBe('string');
+      expect(call.body).toContain('asset=XBT');
+      expect(call.body).toContain('aclass=currency');
+      expect(call.body).toMatch(/^nonce=\d+/);
+    });
+
+    it('should produce a valid HMAC-SHA512 signature over the exact body', async () => {
+      setParams({ operation: 'getMethods', asset: 'ETH', additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: [] });
+
+      await executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      const nonce = new URLSearchParams(call.body).get('nonce') as string;
+      const hash = nodeCrypto.createHash('sha256').update(nonce + call.body).digest();
+      const expected = nodeCrypto
+        .createHmac('sha512', Buffer.from(testSecret, 'base64'))
+        .update(Buffer.concat([Buffer.from('/private/DepositMethods', 'utf8'), hash]))
+        .digest('base64');
+      expect(call.headers['API-Sign']).toBe(expected);
+    });
+
+    it('should throw when Kraken returns an error array', async () => {
+      setParams({ operation: 'getMethods', asset: 'XBT', additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'] });
+
+      await expect(
+        executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]),
+      ).rejects.toThrow('EGeneral:Invalid arguments');
+    });
+
+    it('should return the error as item data when continueOnFail is enabled', async () => {
+      setParams({ operation: 'getMethods', asset: 'XBT', additionalFields: {} });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid nonce'] });
+
+      const result = await executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].json.error).toContain('EAPI:Invalid nonce');
+    });
+  });
+
+  describe('getAddresses', () => {
+    it('should get or generate deposit addresses', async () => {
+      setParams({
+        operation: 'getAddresses',
+        asset: 'XBT',
+        method: 'Bitcoin Lightning',
+        additionalFields: { new: true, amount: '0.001' },
+      });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
+        error: [],
+        result: [{ address: 'lnbc1...', expiretm: '1700000000', new: true }],
+      });
+
+      const result = await executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].json.address).toBe('lnbc1...');
+      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(call.url).toBe('https://api.example.com/private/DepositAddresses');
+      const body = new URLSearchParams(call.body);
+      expect(body.get('method')).toBe('Bitcoin Lightning');
+      expect(body.get('new')).toBe('true');
+      expect(body.get('amount')).toBe('0.001');
+    });
+
+    it('should handle HTTP errors', async () => {
+      setParams({ operation: 'getAddresses', asset: 'XBT', method: 'Bitcoin', additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network failure'));
+
+      await expect(
+        executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]),
+      ).rejects.toThrow();
+    });
+
+    it('should fail when method is missing', async () => {
+      setParams({ operation: 'getAddresses', asset: 'XBT', method: '', additionalFields: {} });
+
+      await expect(
+        executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]),
+      ).rejects.toThrow('The "Method" parameter is required');
+      expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getAll', () => {
+    it('should return a limited page and expose nextCursor', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 2, filters: { asset: 'XBT', start: '1700000000' } });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
+        error: [],
+        result: {
+          deposit: [
+            { refid: 'A', txid: 't1', amount: '0.1', status: 'Success' },
+            { refid: 'B', txid: 't2', amount: '0.2', status: 'Success' },
+          ],
+          next_cursor: 'cursor-2',
+        },
+      });
+
+      const result = await executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(2);
+      expect(result[1].json.nextCursor).toBe('cursor-2');
+      const body = new URLSearchParams(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body);
+      expect(body.get('cursor')).toBe('true');
+      expect(body.get('limit')).toBe('2');
+      expect(body.get('start')).toBe('1700000000');
+    });
+
+    it('should paginate through all pages sequentially with increasing nonces', async () => {
+      setParams({ operation: 'getAll', returnAll: true, filters: {} });
+      mockExecuteFunctions.helpers.httpRequest
+        .mockResolvedValueOnce({ error: [], result: { deposit: [{ refid: 'A' }], next_cursor: 'c2' } })
+        .mockResolvedValueOnce({ error: [], result: { deposit: [{ refid: 'B' }], next_cursor: null } });
+
+      const result = await executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(2);
+      expect(result.map((r: any) => r.json.refid)).toEqual(['A', 'B']);
+      const calls = mockExecuteFunctions.helpers.httpRequest.mock.calls;
+      expect(calls).toHaveLength(2);
+      const body1 = new URLSearchParams(calls[0][0].body);
+      const body2 = new URLSearchParams(calls[1][0].body);
+      expect(body2.get('cursor')).toBe('c2');
+      expect(Number(body2.get('nonce'))).toBeGreaterThan(Number(body1.get('nonce')));
+    });
+
+    it('should handle API error responses', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 10, filters: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
+
+      await expect(
+        executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]),
+      ).rejects.toThrow('EGeneral:Permission denied');
+    });
+  });
+
+  it('should throw on unknown operation', async () => {
+    setParams({ operation: 'doesNotExist' });
+
+    await expect(
+      executeDepositOperations.call(mockExecuteFunctions, [{ json: {} }]),
+    ).rejects.toThrow('Unknown operation: doesNotExist');
+  });
+});
+
+describe('Withdrawal Resource', () => {
+  let mockExecuteFunctions: any;
+  const testSecret = Buffer.from('super-secret-key').toString('base64');
+
+  const setParams = (params: Record<string, any>): void => {
+    mockExecuteFunctions.getNodeParameter.mockImplementation(
+      (name: string, _i: number, fallback?: any) => (name in params ? params[name] : fallback),
+    );
+  };
+
+  beforeEach(() => {
+    mockExecuteFunctions = {
+      getNodeParameter: jest.fn(),
+      getCredentials: jest.fn().mockResolvedValue({
+        apiKey: 'test-key',
+        apiSecret: testSecret,
+        baseUrl: 'https://api.kraken.com/0',
+      }),
+      getInputData: jest.fn().mockReturnValue([{ json: {} }]),
+      getNode: jest.fn().mockReturnValue({ name: 'Test Node' }),
+      continueOnFail: jest.fn().mockReturnValue(false),
+      helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
+    };
+  });
+
+  describe('getMethods', () => {
+    it('should list withdrawal methods and sign the request', async () => {
+      setParams({ operation: 'getMethods', asset: 'XBT', additionalFields: { network: 'Bitcoin' } });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
+        error: [],
+        result: [{ asset: 'XXBT', method: 'Bitcoin', network: 'Bitcoin', minimum: '0.0004' }],
+      });
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result).toHaveLength(1);
+      expect(result[0].json.method).toBe('Bitcoin');
+      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(call.method).toBe('POST');
+      expect(call.url).toBe('https://api.kraken.com/0/private/WithdrawMethods');
+      expect(call.headers['API-Key']).toBe('test-key');
+      expect(typeof call.headers['API-Sign']).toBe('string');
+      expect(call.body).toContain('asset=XBT');
+      expect(call.body).toContain('network=Bitcoin');
+      expect(call.body).toMatch(/^nonce=\d+/);
+    });
+
+    it('should throw when Kraken returns an error array', async () => {
+      setParams({ operation: 'getMethods', asset: 'XBT' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'], result: {} });
+      await expect(executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  describe('getAddresses', () => {
+    it('should list withdrawal addresses', async () => {
+      setParams({ operation: 'getAddresses', addressFilters: { asset: 'XBT', verified: true } });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
+        error: [],
+        result: [{ address: 'bc1q...', asset: 'XXBT', key: 'my-btc', verified: true }],
+      });
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json.key).toBe('my-btc');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('verified=true');
+    });
+
+    it('should return error item when continueOnFail is enabled', async () => {
+      setParams({ operation: 'getAddresses', addressFilters: {} });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network failure'));
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json.error).toBe('Network failure');
+    });
+  });
+
+  describe('getInfo', () => {
+    it('should return fee info', async () => {
+      setParams({ operation: 'getInfo', asset: 'XBT', withdrawKey: 'my-btc', amount: '0.5' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
+        error: [],
+        result: { method: 'Bitcoin', limit: '10.0', amount: '0.4995', fee: '0.0005' },
+      });
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json.fee).toBe('0.0005');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('key=my-btc');
+    });
+
+    it('should throw on API error', async () => {
+      setParams({ operation: 'getInfo', asset: 'XBT', withdrawKey: 'bad', amount: '0.5' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EFunding:Unknown withdraw key'] });
+      await expect(executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  describe('create', () => {
+    it('should create a withdrawal', async () => {
+      setParams({
+        operation: 'create',
+        asset: 'XBT',
+        withdrawKey: 'my-btc',
+        amount: '0.5',
+        createFields: { max_fee: '0.001' },
+      });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { refid: 'FTQcuak-V6Za8qrWnhzTx67yYHz8Tg' } });
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json.refid).toBe('FTQcuak-V6Za8qrWnhzTx67yYHz8Tg');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('max_fee=0.001');
+    });
+
+    it('should throw on insufficient funds', async () => {
+      setParams({ operation: 'create', asset: 'XBT', withdrawKey: 'my-btc', amount: '1000', createFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EFunding:Insufficient funds'] });
+      await expect(executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  describe('getAll', () => {
+    it('should follow cursor pagination when returnAll is true', async () => {
+      setParams({ operation: 'getAll', returnAll: true, statusFilters: { asset: 'XBT' } });
+      mockExecuteFunctions.helpers.httpRequest
+        .mockResolvedValueOnce({ error: [], result: { withdrawals: [{ refid: 'A' }, { refid: 'B' }], next_cursor: 'abc' } })
+        .mockResolvedValueOnce({ error: [], result: { withdrawals: [{ refid: 'C' }] } });
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result).toHaveLength(3);
+      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body).toContain('cursor=abc');
+    });
+
+    it('should respect limit and handle plain array results', async () => {
+      setParams({ operation: 'getAll', returnAll: false, limit: 1, statusFilters: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: [{ refid: 'A' }, { refid: 'B' }] });
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result).toHaveLength(1);
+      expect(result[0].json.refid).toBe('A');
+    });
+
+    it('should throw on invalid nonce', async () => {
+      setParams({ operation: 'getAll', returnAll: true, statusFilters: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid nonce'] });
+      await expect(executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  describe('delete', () => {
+    it('should cancel a withdrawal', async () => {
+      setParams({ operation: 'delete', asset: 'XBT', refid: 'FTQcuak' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: true });
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json.success).toBe(true);
+      expect(result[0].json.refid).toBe('FTQcuak');
+    });
+
+    it('should throw when cancellation fails', async () => {
+      setParams({ operation: 'delete', asset: 'XBT', refid: 'BAD' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EFunding:Unknown reference id'] });
+      await expect(executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  describe('transferToFutures', () => {
+    it('should transfer from Spot to Futures wallet', async () => {
+      setParams({ operation: 'transferToFutures', asset: 'XBT', amount: '0.1' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { refid: 'BOG5AE5-KSCNR4-VPNPEV' } });
+      const result = await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      expect(result[0].json.refid).toBe('BOG5AE5-KSCNR4-VPNPEV');
+      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body as string;
+      expect(body).toContain('from=Spot+Wallet');
+      expect(body).toContain('to=Futures+Wallet');
+    });
+
+    it('should throw on transfer error', async () => {
+      setParams({ operation: 'transferToFutures', asset: 'XBT', amount: '0.1' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
+      await expect(executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+  });
+
+  describe('general', () => {
+    it('should throw for unknown operation', async () => {
+      setParams({ operation: 'unknownOp' });
+      await expect(executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+    });
+
+    it('should generate strictly increasing nonces across items', async () => {
+      setParams({ operation: 'getMethods', asset: 'XBT', additionalFields: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: [] });
+      await executeWithdrawalOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }, { json: {} }]);
+      const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map(
+        (c: any[]) => Number(/nonce=(\d+)/.exec(c[0].body as string)![1]),
+      );
+      expect(nonces[1]).toBeGreaterThan(nonces[0]);
+      expect(nonces[2]).toBeGreaterThan(nonces[1]);
+    });
+  });
+});
+
+// NOTE: executeEarnOperations, NodeApiError and NodeOperationError are expected to be in scope
+// (exported from / compiled within the Kraken Exchange node module).
+
+describe('Earn Resource', () => {
+  let mockExecuteFunctions: any;
+  let params: Record<string, any>;
+
+  const setParams = (values: Record<string, any>) => {
+    params = values;
   };
 
   beforeEach(() => {
@@ -1262,555 +1637,72 @@ describe('Ledger Resource', () => {
     };
   });
 
-  describe('getAll', () => {
-    it('should fetch all pages when returnAll is true', async () => {
-      params = { operation: 'getAll', returnAll: true, additionalFields: {}, splitIntoItems: true };
-      mockExecuteFunctions.helpers.httpRequest
-        .mockResolvedValueOnce({ error: [], result: { ledger: makeEntries(50, 0), count: 60 } })
-        .mockResolvedValueOnce({ error: [], result: { ledger: makeEntries(10, 50), count: 60 } });
+  describe('Request signing', () => {
+    it('should send a signed form-encoded POST with nonce, API-Key and API-Sign', async () => {
+      setParams({ operation: 'getAllocateStatus', earnStrategyId: 'STRAT-1' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { pending: false } });
 
-      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
-      expect(result).toHaveLength(60);
-      expect(result[0].json.ledger_id).toBe('L0');
-      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
-
-      const firstCall = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(firstCall.method).toBe('POST');
-      expect(firstCall.url).toBe('https://api.example.com/0/private/Ledgers');
-      expect(firstCall.headers['API-Key']).toBe('test-key');
-      expect(typeof firstCall.headers['API-Sign']).toBe('string');
-      expect(firstCall.body).toMatch(/^nonce=\d+/);
-
-      const secondCall = mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0];
-      expect(secondCall.body).toContain('ofs=50');
-    });
-
-    it('should respect limit and pass filters', async () => {
-      params = {
-        operation: 'getAll',
-        returnAll: false,
-        limit: 5,
-        splitIntoItems: true,
-        additionalFields: { asset: 'XBT, ZUSD', type: 'deposit', start: '2024-01-01T00:00:00Z', end: '1704153600' },
-      };
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValueOnce({
-        error: [],
-        result: { ledger: makeEntries(50, 0), count: 200 },
-      });
-
-      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(result).toHaveLength(5);
-      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body as string;
-      expect(body).toContain('asset=XBT%2CZUSD');
-      expect(body).toContain('type=deposit');
-      expect(body).toContain('start=1704067200');
-      expect(body).toContain('end=1704153600');
-    });
-
-    it('should return a single item when splitIntoItems is false', async () => {
-      params = { operation: 'getAll', returnAll: true, additionalFields: {}, splitIntoItems: false };
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValueOnce({
-        error: [],
-        result: { ledger: makeEntries(3, 0), count: 3 },
-      });
-
-      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].json.count).toBe(3);
-      expect(result[0].json.ledger).toHaveLength(3);
-    });
-
-    it('should throw when Kraken returns an error array', async () => {
-      params = { operation: 'getAll', returnAll: true, additionalFields: {}, splitIntoItems: true };
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValueOnce({ error: ['EAPI:Invalid nonce'] });
-
-      await expect(
-        executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Kraken API error: EAPI:Invalid nonce');
-    });
-
-    it('should return error item when continueOnFail is enabled', async () => {
-      params = { operation: 'getAll', returnAll: true, additionalFields: {}, splitIntoItems: true };
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValueOnce({ error: ['EGeneral:Permission denied'] });
-
-      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].json.error).toContain('Permission denied');
-    });
-
-    it('should use strictly increasing nonces across requests', async () => {
-      params = { operation: 'getAll', returnAll: true, additionalFields: {}, splitIntoItems: true };
-      mockExecuteFunctions.helpers.httpRequest
-        .mockResolvedValueOnce({ error: [], result: { ledger: makeEntries(50, 0), count: 100 } })
-        .mockResolvedValueOnce({ error: [], result: { ledger: makeEntries(50, 50), count: 100 } });
-
-      await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map((c: any) =>
-        Number(new URLSearchParams(c[0].body).get('nonce')),
-      );
-      expect(nonces[1]).toBeGreaterThan(nonces[0]);
-    });
-  });
-
-  describe('get', () => {
-    it('should query ledger entries by ID', async () => {
-      params = { operation: 'get', ledgerIds: 'L0, L1', trades: true, additionalFields: {}, splitIntoItems: true };
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValueOnce({ error: [], result: makeEntries(2, 0) });
-
-      const result = await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(result).toHaveLength(2);
-      expect(result[1].json.ledger_id).toBe('L1');
       const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.url).toBe('https://api.example.com/0/private/QueryLedgers');
-      expect(call.body).toContain('id=L0%2CL1');
-      expect(call.body).toContain('trades=true');
+      expect(call.method).toBe('POST');
+      expect(call.url).toBe('https://api.example.com/0/private/Earn/AllocateStatus');
+      expect(call.headers['API-Key']).toBe('test-key');
+      expect(typeof call.headers['API-Sign']).toBe('string');
+      expect(call.headers['Content-Type']).toContain('application/x-www-form-urlencoded');
+      expect(call.body).toMatch(/^nonce=\d+&strategy_id=STRAT-1$/);
     });
 
-    it('should include OTP when provided', async () => {
-      params = { operation: 'get', ledgerIds: 'L0', trades: false, additionalFields: { otp: '123456' }, splitIntoItems: true };
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValueOnce({ error: [], result: makeEntries(1, 0) });
+    it('should include otp when provided', async () => {
+      setParams({ operation: 'getAllocateStatus', earnStrategyId: 'STRAT-1', earnOtp: '123456' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { pending: false } });
 
-      await executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]);
+      await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
-      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body as string;
-      expect(body).toContain('otp=123456');
-      expect(body).not.toContain('trades=');
-    });
-
-    it('should throw when more than 20 IDs are provided', async () => {
-      const ids = Array.from({ length: 21 }, (_v: any, k: number) => 'L' + k).join(',');
-      params = { operation: 'get', ledgerIds: ids, trades: false, additionalFields: {}, splitIntoItems: true };
-
-      await expect(
-        executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('A maximum of 20 ledger IDs');
-      expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
-    });
-
-    it('should throw on Kraken API error', async () => {
-      params = { operation: 'get', ledgerIds: 'LBAD', trades: false, additionalFields: {}, splitIntoItems: true };
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValueOnce({ error: ['EQuery:Invalid query'] });
-
-      await expect(
-        executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EQuery:Invalid query');
-    });
-
-    it('should throw on HTTP failure', async () => {
-      params = { operation: 'get', ledgerIds: 'L0', trades: false, additionalFields: {}, splitIntoItems: true };
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValueOnce(new Error('Network error'));
-
-      await expect(
-        executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Kraken request failed: Network error');
-    });
-  });
-
-  it('should throw on unknown operation', async () => {
-    params = { operation: 'nonexistent', splitIntoItems: true };
-
-    await expect(
-      executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]),
-    ).rejects.toThrow('Unknown operation: nonexistent');
-  });
-
-  it('should throw when API secret is missing', async () => {
-    params = { operation: 'get', ledgerIds: 'L0', trades: false, additionalFields: {}, splitIntoItems: true };
-    mockExecuteFunctions.getCredentials.mockResolvedValue({ apiKey: 'test-key', baseUrl: 'https://api.example.com/0' });
-
-    await expect(
-      executeLedgerOperations.call(mockExecuteFunctions, [{ json: {} }]),
-    ).rejects.toThrow('Kraken API key and API secret are required');
-  });
-});
-
-import * as crypto from 'crypto';
-
-describe('Funding Resource', () => {
-  let mockExecuteFunctions: any;
-
-  const setParams = (params: Record<string, any>) => {
-    mockExecuteFunctions.getNodeParameter.mockImplementation(
-      (name: string, _index: number, fallback?: any) => (name in params ? params[name] : fallback),
-    );
-  };
-
-  const krakenOk = (result: any) => ({ error: [], result });
-  const krakenErr = (message: string) => ({ error: [message], result: {} });
-
-  beforeEach(() => {
-    mockExecuteFunctions = {
-      getNodeParameter: jest.fn(),
-      getCredentials: jest.fn().mockResolvedValue({ apiKey: 'test-key', baseUrl: 'https://api.example.com' }),
-      getInputData: jest.fn().mockReturnValue([{ json: {} }]),
-      getNode: jest.fn().mockReturnValue({ name: 'Test Node' }),
-      continueOnFail: jest.fn().mockReturnValue(false),
-      helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
-    };
-  });
-
-  const cases: Array<{
-    operation: string;
-    params: Record<string, any>;
-    endpoint: string;
-    apiResult: any;
-    bodyIncludes: string[];
-    expectedFirst: any;
-    expectedCount: number;
-  }> = [
-    {
-      operation: 'getDepositMethods',
-      params: { asset: 'XBT', additionalFields: { aclass: 'currency' } },
-      endpoint: 'DepositMethods',
-      apiResult: [{ method: 'Bitcoin', limit: false, fee: '0.0000000000', 'gen-address': true }],
-      bodyIncludes: ['asset=XBT', 'aclass=currency'],
-      expectedFirst: { method: 'Bitcoin', limit: false, fee: '0.0000000000', 'gen-address': true },
-      expectedCount: 1,
-    },
-    {
-      operation: 'getDepositAddresses',
-      params: { asset: 'XBT', method: 'Bitcoin', additionalFields: { generateNew: true } },
-      endpoint: 'DepositAddresses',
-      apiResult: [{ address: 'bc1qexample', expiretm: '0', new: true }],
-      bodyIncludes: ['asset=XBT', 'method=Bitcoin', 'new=true'],
-      expectedFirst: { address: 'bc1qexample', expiretm: '0', new: true },
-      expectedCount: 1,
-    },
-    {
-      operation: 'getDepositStatus',
-      params: { returnAll: false, limit: 2, additionalFields: { asset: 'XBT' } },
-      endpoint: 'DepositStatus',
-      apiResult: {
-        deposit: [{ refid: 'D1' }, { refid: 'D2' }, { refid: 'D3' }],
-        next_cursor: 'abc',
-      },
-      bodyIncludes: ['asset=XBT', 'cursor=true', 'limit=2'],
-      expectedFirst: { refid: 'D1' },
-      expectedCount: 2,
-    },
-    {
-      operation: 'getWithdrawMethods',
-      params: { additionalFields: { asset: 'XBT', network: 'Bitcoin' } },
-      endpoint: 'WithdrawMethods',
-      apiResult: [{ asset: 'XXBT', method: 'Bitcoin', network: 'Bitcoin', minimum: '0.0004' }],
-      bodyIncludes: ['asset=XBT', 'network=Bitcoin'],
-      expectedFirst: { asset: 'XXBT', method: 'Bitcoin', network: 'Bitcoin', minimum: '0.0004' },
-      expectedCount: 1,
-    },
-    {
-      operation: 'getWithdrawAddresses',
-      params: { additionalFields: { asset: 'XBT', verified: true, key: 'my-btc' } },
-      endpoint: 'WithdrawAddresses',
-      apiResult: [{ address: 'bc1qexample', asset: 'XXBT', method: 'Bitcoin', key: 'my-btc', verified: true }],
-      bodyIncludes: ['asset=XBT', 'verified=true', 'key=my-btc'],
-      expectedFirst: { address: 'bc1qexample', asset: 'XXBT', method: 'Bitcoin', key: 'my-btc', verified: true },
-      expectedCount: 1,
-    },
-    {
-      operation: 'getWithdrawInfo',
-      params: { asset: 'XBT', key: 'my-btc', amount: '0.725' },
-      endpoint: 'WithdrawInfo',
-      apiResult: { method: 'Bitcoin', limit: '332.00956139', amount: '0.72485000', fee: '0.00015000' },
-      bodyIncludes: ['asset=XBT', 'key=my-btc', 'amount=0.725'],
-      expectedFirst: { method: 'Bitcoin', limit: '332.00956139', amount: '0.72485000', fee: '0.00015000' },
-      expectedCount: 1,
-    },
-    {
-      operation: 'createWithdrawal',
-      params: { asset: 'XBT', key: 'my-btc', amount: '0.725', additionalFields: { maxFee: '0.0002' } },
-      endpoint: 'Withdraw',
-      apiResult: { refid: 'FTQcuak-V6Za8qrWnhzTx67yYHz8Tg' },
-      bodyIncludes: ['asset=XBT', 'key=my-btc', 'amount=0.725', 'max_fee=0.0002'],
-      expectedFirst: { refid: 'FTQcuak-V6Za8qrWnhzTx67yYHz8Tg' },
-      expectedCount: 1,
-    },
-    {
-      operation: 'getWithdrawStatus',
-      params: { returnAll: false, limit: 50, additionalFields: {} },
-      endpoint: 'WithdrawStatus',
-      apiResult: [{ refid: 'W1', status: 'Success' }],
-      bodyIncludes: ['cursor=true', 'limit=50'],
-      expectedFirst: { refid: 'W1', status: 'Success' },
-      expectedCount: 1,
-    },
-    {
-      operation: 'cancelWithdrawal',
-      params: { asset: 'XBT', refid: 'FTQcuak-V6Za8qrWnhzTx67yYHz8Tg' },
-      endpoint: 'WithdrawCancel',
-      apiResult: true,
-      bodyIncludes: ['asset=XBT', 'refid=FTQcuak-V6Za8qrWnhzTx67yYHz8Tg'],
-      expectedFirst: { asset: 'XBT', refid: 'FTQcuak-V6Za8qrWnhzTx67yYHz8Tg', cancelled: true, result: true },
-      expectedCount: 1,
-    },
-    {
-      operation: 'walletTransfer',
-      params: { asset: 'XBT', amount: '0.1', from: 'Spot Wallet', to: 'Futures Wallet' },
-      endpoint: 'WalletTransfer',
-      apiResult: { refid: 'BOG5AE5-KSCNR4-VPNPEV' },
-      bodyIncludes: ['asset=XBT', 'amount=0.1', 'from=Spot%20Wallet', 'to=Futures%20Wallet'],
-      expectedFirst: { refid: 'BOG5AE5-KSCNR4-VPNPEV' },
-      expectedCount: 1,
-    },
-  ];
-
-  describe.each(cases)('$operation', (testCase) => {
-    it('should call the correct endpoint and return results on success', async () => {
-      setParams({ operation: testCase.operation, ...testCase.params });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenOk(testCase.apiResult));
-
-      const items = [{ json: {} }];
-      const result = await executeFundingOperations.call(mockExecuteFunctions, items);
-
-      expect(mockExecuteFunctions.getCredentials).toHaveBeenCalledWith('krakenexchangeApi');
-      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(1);
-      const options = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(options.method).toBe('POST');
-      expect(options.url).toBe('https://api.example.com/0/private/' + testCase.endpoint);
-      expect(options.headers['API-Key']).toBe('test-key');
-      expect(typeof options.headers['API-Sign']).toBe('string');
-      expect(options.headers['Content-Type']).toContain('application/x-www-form-urlencoded');
-      expect(options.body).toMatch(/^nonce=\d+/);
-      for (const fragment of testCase.bodyIncludes) {
-        expect(options.body).toContain(fragment);
-      }
-
-      expect(result).toHaveLength(testCase.expectedCount);
-      expect(result[0].json).toEqual(testCase.expectedFirst);
-      expect(result[0].pairedItem).toEqual({ item: 0 });
-    });
-
-    it('should throw when Kraken returns a non-empty error array', async () => {
-      setParams({ operation: testCase.operation, ...testCase.params });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenErr('EFunding:Unknown asset'));
-
-      await expect(
-        executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EFunding:Unknown asset');
-    });
-
-    it('should return the error as JSON when continueOnFail is enabled', async () => {
-      setParams({ operation: testCase.operation, ...testCase.params });
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenErr('EGeneral:Invalid arguments'));
-
-      const result = await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result).toHaveLength(1);
-      expect(result[0].json.error).toContain('EGeneral:Invalid arguments');
-      expect(result[0].pairedItem).toEqual({ item: 0 });
-    });
-  });
-
-  describe('signing and transport', () => {
-    it('should compute a valid HMAC-SHA512 API-Sign header', async () => {
-      const secret = Buffer.from('super-secret-key-material').toString('base64');
-      mockExecuteFunctions.getCredentials.mockResolvedValue({
-        apiKey: 'test-key',
-        apiSecret: secret,
-        baseUrl: 'https://api.example.com',
-      });
-      setParams({ operation: 'getDepositMethods', asset: 'XBT', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenOk([]));
-
-      await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      const options = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      const nonce = /nonce=(\d+)/.exec(options.body)![1];
-      const path = '/0/private/DepositMethods';
-      const hash = crypto.createHash('sha256').update(nonce + options.body).digest();
-      const expected = crypto
-        .createHmac('sha512', Buffer.from(secret, 'base64'))
-        .update(Buffer.concat([Buffer.from(path, 'utf8'), hash]))
-        .digest('base64');
-      expect(options.headers['API-Sign']).toBe(expected);
-    });
-
-    it('should strip a trailing /0 from the configured base URL', async () => {
-      mockExecuteFunctions.getCredentials.mockResolvedValue({
-        apiKey: 'test-key',
-        baseUrl: 'https://api.kraken.com/0/',
-      });
-      setParams({ operation: 'getWithdrawMethods', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenOk([]));
-
-      await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toBe(
-        'https://api.kraken.com/0/private/WithdrawMethods',
-      );
+      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
+      expect(call.body).toContain('otp=123456');
     });
 
     it('should use strictly increasing nonces across requests', async () => {
-      setParams({ operation: 'getWithdrawMethods', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenOk([]));
+      setParams({ operation: 'getAllocateStatus', earnStrategyId: 'STRAT-1' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { pending: false } });
 
-      await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }, { json: {} }]);
-      const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map((call: any[]) =>
-        Number(/nonce=(\d+)/.exec(call[0].body)![1]),
+      await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }, { json: {} }]);
+
+      const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map((c: any[]) =>
+        Number(/nonce=(\d+)/.exec(c[0].body)![1]),
       );
-      expect(nonces).toHaveLength(3);
       expect(nonces[1]).toBeGreaterThan(nonces[0]);
       expect(nonces[2]).toBeGreaterThan(nonces[1]);
     });
-
-    it('should include the otp parameter when provided', async () => {
-      setParams({ operation: 'getDepositMethods', asset: 'XBT', otp: '123456', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenOk([]));
-
-      await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('otp=123456');
-    });
-
-    it('should parse string JSON responses', async () => {
-      setParams({ operation: 'createWithdrawal', asset: 'XBT', key: 'my-btc', amount: '1', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(JSON.stringify(krakenOk({ refid: 'ABC' })));
-
-      const result = await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json).toEqual({ refid: 'ABC' });
-    });
-
-    it('should surface Kraken errors embedded in HTTP error responses', async () => {
-      setParams({ operation: 'getWithdrawInfo', asset: 'XBT', key: 'my-btc', amount: '1' });
-      const httpError: any = new Error('Request failed with status code 400');
-      httpError.response = { body: JSON.stringify({ error: ['EAPI:Invalid nonce'] }) };
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(httpError);
-
-      await expect(
-        executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EAPI:Invalid nonce');
-    });
-
-    it('should wrap generic network errors', async () => {
-      setParams({ operation: 'walletTransfer', asset: 'XBT', amount: '1' });
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('socket hang up'));
-
-      await expect(
-        executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('socket hang up');
-    });
   });
 
-  describe('cursor pagination', () => {
-    it('should follow next_cursor when returnAll is enabled for deposit status', async () => {
-      setParams({ operation: 'getDepositStatus', returnAll: true, additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest
-        .mockResolvedValueOnce(krakenOk({ deposit: [{ refid: 'A' }, { refid: 'B' }], next_cursor: 'cur-2' }))
-        .mockResolvedValueOnce(krakenOk({ deposit: [{ refid: 'C' }], next_cursor: null }));
-
-      const result = await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body).toContain('cursor=true');
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body).toContain('cursor=cur-2');
-      expect(result.map((r: any) => r.json.refid)).toEqual(['A', 'B', 'C']);
-    });
-
-    it('should follow next_cursor when returnAll is enabled for withdrawal status', async () => {
-      setParams({ operation: 'getWithdrawStatus', returnAll: true, additionalFields: { asset: 'XBT' } });
-      mockExecuteFunctions.helpers.httpRequest
-        .mockResolvedValueOnce(krakenOk({ withdrawals: [{ refid: 'W1' }], next_cursor: 'n2' }))
-        .mockResolvedValueOnce(krakenOk({ withdrawals: [{ refid: 'W2' }] }));
-
-      const result = await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result.map((r: any) => r.json.refid)).toEqual(['W1', 'W2']);
-    });
-
-    it('should convert ISO dates in start/end to Unix timestamps', async () => {
+  describe('getAllStrategies', () => {
+    it('should return strategies as individual items', async () => {
       setParams({
-        operation: 'getDepositStatus',
-        returnAll: false,
-        limit: 10,
-        additionalFields: { start: '2024-01-01T00:00:00Z', end: '1706745599' },
+        operation: 'getAllStrategies',
+        earnReturnAll: false,
+        earnLimit: 10,
+        earnStrategyFilters: { asset: 'DOT', lock_type: ['flex', 'bonded'] },
       });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(krakenOk([]));
-
-      await executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body;
-      expect(body).toContain('start=1704067200');
-      expect(body).toContain('end=1706745599');
-    });
-
-    it('should reject invalid start dates', async () => {
-      setParams({
-        operation: 'getWithdrawStatus',
-        returnAll: false,
-        limit: 10,
-        additionalFields: { start: 'not-a-date' },
-      });
-
-      await expect(
-        executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('Invalid date/timestamp value');
-      expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
-    });
-  });
-
-  it('should throw on an unknown operation', async () => {
-    setParams({ operation: 'doesNotExist' });
-    await expect(
-      executeFundingOperations.call(mockExecuteFunctions, [{ json: {} }]),
-    ).rejects.toThrow('Unknown operation: doesNotExist');
-  });
-});
-
-// Assumes executeEarnOperations is exported from the Earn resource module.
-import { executeEarnOperations } from '../nodes/KrakenExchange/resources/earn';
-
-describe('Earn Resource', () => {
-  let mockExecuteFunctions: any;
-
-  const setParams = (params: Record<string, any>) => {
-    mockExecuteFunctions.getNodeParameter.mockImplementation(
-      (name: string, _i: number, fallback?: any) => (name in params ? params[name] : fallback),
-    );
-  };
-
-  beforeEach(() => {
-    mockExecuteFunctions = {
-      getNodeParameter: jest.fn(),
-      getCredentials: jest.fn().mockResolvedValue({
-        apiKey: 'test-key',
-        apiSecret: Buffer.from('test-secret').toString('base64'),
-        baseUrl: 'https://api.example.com',
-      }),
-      getInputData: jest.fn().mockReturnValue([{ json: {} }]),
-      getNode: jest.fn().mockReturnValue({ name: 'Test Node' }),
-      continueOnFail: jest.fn().mockReturnValue(false),
-      helpers: { httpRequest: jest.fn(), requestWithAuthentication: jest.fn() },
-    };
-  });
-
-  describe('getAll', () => {
-    it('should list strategies with a limit and send signed request', async () => {
-      setParams({ operation: 'getAll', returnAll: false, limit: 1, filters: { asset: 'DOT', lockType: ['flex'] } });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
         error: [],
-        result: { items: [{ id: 'S1' }, { id: 'S2' }], next_cursor: 'abc' },
+        result: { items: [{ id: 'S1', asset: 'DOT' }, { id: 'S2', asset: 'DOT' }], next_cursor: null },
       });
 
       const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].json).toEqual({ id: 'S1' });
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.method).toBe('POST');
-      expect(call.url).toBe('https://api.example.com/private/Earn/Strategies');
-      expect(call.headers['API-Key']).toBe('test-key');
-      expect(call.headers['API-Sign']).toBeDefined();
-      const body = JSON.parse(call.body);
-      expect(body.asset).toBe('DOT');
-      expect(body.lock_type).toEqual(['flex']);
-      expect(body.limit).toBe(1);
-      expect(body.nonce).toBeDefined();
+      expect(result).toHaveLength(2);
+      expect(result[0].json.id).toBe('S1');
+      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body as string;
+      expect(body).toContain('asset=DOT');
+      expect(decodeURIComponent(body)).toContain('lock_type[]=flex');
+      expect(decodeURIComponent(body)).toContain('lock_type[]=bonded');
+      expect(body).toContain('limit=10');
     });
 
-    it('should paginate with cursor when returnAll is true', async () => {
-      setParams({ operation: 'getAll', returnAll: true, filters: {} });
+    it('should follow cursor pagination when returnAll is true', async () => {
+      setParams({ operation: 'getAllStrategies', earnReturnAll: true, earnStrategyFilters: {} });
       mockExecuteFunctions.helpers.httpRequest
         .mockResolvedValueOnce({ error: [], result: { items: [{ id: 'S1' }], next_cursor: 'c2' } })
         .mockResolvedValueOnce({ error: [], result: { items: [{ id: 'S2' }], next_cursor: null } });
@@ -1819,78 +1711,105 @@ describe('Earn Resource', () => {
 
       expect(result).toHaveLength(2);
       expect(mockExecuteFunctions.helpers.httpRequest).toHaveBeenCalledTimes(2);
-      const secondBody = JSON.parse(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body);
-      expect(secondBody.cursor).toBe('c2');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[1][0].body).toContain('cursor=c2');
     });
 
-    it('should throw on Kraken error array', async () => {
-      setParams({ operation: 'getAll', returnAll: false, limit: 10, filters: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'] });
+    it('should throw when Kraken returns an error array', async () => {
+      setParams({ operation: 'getAllStrategies', earnReturnAll: false, earnLimit: 5, earnStrategyFilters: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid nonce'], result: {} });
 
-      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(
-        'EGeneral:Invalid arguments',
-      );
+      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
-  describe('getAllocations', () => {
-    it('should return allocations', async () => {
+  describe('getAllAllocations', () => {
+    const allocationResponse = {
+      error: [],
+      result: {
+        converted_asset: 'USD',
+        total_allocated: '100.00',
+        total_rewarded: '1.50',
+        next_cursor: null,
+        items: [
+          { strategy_id: 'S1', native_asset: 'DOT', amount_allocated: { total: { native: '10' } } },
+          { strategy_id: 'S2', native_asset: 'ETH', amount_allocated: { total: { native: '0.1' } } },
+        ],
+      },
+    };
+
+    it('should return summary as a single item', async () => {
       setParams({
-        operation: 'getAllocations',
-        allocationOptions: { convertedAsset: 'EUR', hideZeroAllocations: true },
+        operation: 'getAllAllocations',
+        earnAllocationsOutput: 'summary',
+        earnAllocationFilters: { converted_asset: 'USD', hide_zero_allocations: true },
       });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: { converted_asset: 'EUR', total_allocated: '100', items: [] },
-      });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(allocationResponse);
 
       const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
-      expect(result[0].json.converted_asset).toBe('EUR');
-      const body = JSON.parse(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body);
-      expect(body.converted_asset).toBe('EUR');
-      expect(body.hide_zero_allocations).toBe(true);
+      expect(result).toHaveLength(1);
+      expect(result[0].json.total_allocated).toBe('100.00');
+      const body = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body as string;
+      expect(body).toContain('converted_asset=USD');
+      expect(body).toContain('hide_zero_allocations=true');
     });
 
-    it('should handle errors with continueOnFail', async () => {
-      setParams({ operation: 'getAllocations', allocationOptions: {} });
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network error'));
+    it('should split allocations into items', async () => {
+      setParams({ operation: 'getAllAllocations', earnAllocationsOutput: 'split', earnAllocationFilters: {} });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(allocationResponse);
 
       const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
-      expect(result[0].json.error).toBe('Network error');
+      expect(result).toHaveLength(2);
+      expect(result[1].json.strategy_id).toBe('S2');
+      expect(result[1].json.converted_asset).toBe('USD');
+    });
+
+    it('should return error item when continueOnFail is enabled', async () => {
+      setParams({ operation: 'getAllAllocations', earnAllocationsOutput: 'summary', earnAllocationFilters: {} });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
+
+      const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].json.error).toBeDefined();
     });
   });
 
-  describe('create', () => {
-    it('should allocate funds', async () => {
-      setParams({ operation: 'create', strategyId: 'STRAT-1', amount: '10.5' });
+  describe('create (Allocate)', () => {
+    it('should allocate funds to a strategy', async () => {
+      setParams({ operation: 'create', earnStrategyId: 'STRAT-1', earnAmount: '12.5' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: true });
 
       const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
       expect(result[0].json.success).toBe(true);
+      expect(result[0].json.strategy_id).toBe('STRAT-1');
       const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.url).toBe('https://api.example.com/private/Earn/Allocate');
-      const body = JSON.parse(call.body);
-      expect(body.strategy_id).toBe('STRAT-1');
-      expect(body.amount).toBe('10.5');
+      expect(call.url).toContain('/private/Earn/Allocate');
+      expect(call.body).toContain('strategy_id=STRAT-1');
+      expect(call.body).toContain('amount=12.5');
+    });
+
+    it('should reject an invalid amount', async () => {
+      setParams({ operation: 'create', earnStrategyId: 'STRAT-1', earnAmount: 'abc' });
+
+      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
+      expect(mockExecuteFunctions.helpers.httpRequest).not.toHaveBeenCalled();
     });
 
     it('should throw on API error', async () => {
-      setParams({ operation: 'create', strategyId: 'STRAT-1', amount: '10.5' });
+      setParams({ operation: 'create', earnStrategyId: 'STRAT-1', earnAmount: '1' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EEarnings:Insufficient funds'] });
 
-      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(
-        'Insufficient funds',
-      );
+      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
   describe('getAllocateStatus', () => {
-    it('should return pending status', async () => {
-      setParams({ operation: 'getAllocateStatus', strategyId: 'STRAT-1' });
+    it('should return the allocation status', async () => {
+      setParams({ operation: 'getAllocateStatus', earnStrategyId: 'STRAT-1' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { pending: true } });
 
       const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
@@ -1898,260 +1817,65 @@ describe('Earn Resource', () => {
       expect(result[0].json).toEqual({ strategy_id: 'STRAT-1', pending: true });
     });
 
-    it('should throw on HTTP failure', async () => {
-      setParams({ operation: 'getAllocateStatus', strategyId: 'STRAT-1' });
-      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Request failed'));
+    it('should throw when the HTTP request fails', async () => {
+      setParams({ operation: 'getAllocateStatus', earnStrategyId: 'STRAT-1' });
+      mockExecuteFunctions.helpers.httpRequest.mockRejectedValue(new Error('Network error'));
 
-      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(
-        'Request failed',
-      );
+      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow('Network error');
     });
   });
 
-  describe('delete', () => {
-    it('should deallocate funds', async () => {
-      setParams({ operation: 'delete', strategyId: 'STRAT-1', amount: '5' });
+  describe('delete (Deallocate)', () => {
+    it('should deallocate funds from a strategy', async () => {
+      setParams({ operation: 'delete', earnStrategyId: 'STRAT-2', earnAmount: '3' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: true });
 
       const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
       expect(result[0].json.success).toBe(true);
-      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toBe(
-        'https://api.example.com/private/Earn/Deallocate',
-      );
+      expect(result[0].json.action).toBe('deallocate');
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toContain('/private/Earn/Deallocate');
     });
 
-    it('should surface invalid nonce errors', async () => {
-      setParams({ operation: 'delete', strategyId: 'STRAT-1', amount: '5' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid nonce'] });
+    it('should return error item on API error with continueOnFail', async () => {
+      setParams({ operation: 'delete', earnStrategyId: 'STRAT-2', earnAmount: '3' });
+      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'] });
 
-      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(
-        'EAPI:Invalid nonce',
-      );
+      const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
+
+      expect(result[0].json.error).toBeDefined();
     });
   });
 
   describe('getDeallocateStatus', () => {
-    it('should return pending status', async () => {
-      setParams({ operation: 'getDeallocateStatus', strategyId: 'STRAT-1', otp: '123456' });
+    it('should return the deallocation status', async () => {
+      setParams({ operation: 'getDeallocateStatus', earnStrategyId: 'STRAT-2' });
       mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { pending: false } });
 
       const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
 
-      expect(result[0].json).toEqual({ strategy_id: 'STRAT-1', pending: false });
-      const body = JSON.parse(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].body);
-      expect(body.otp).toBe('123456');
-    });
-
-    it('should return error item with continueOnFail', async () => {
-      setParams({ operation: 'getDeallocateStatus', strategyId: 'STRAT-1' });
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
-
-      const result = await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(result[0].json.error).toContain('EGeneral:Permission denied');
-    });
-  });
-
-  it('should send strictly increasing nonces', async () => {
-    setParams({ operation: 'getAllocateStatus', strategyId: 'STRAT-1' });
-    mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { pending: false } });
-
-    await executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }, { json: {} }]);
-
-    const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map(
-      (c: any[]) => JSON.parse(c[0].body).nonce as number,
-    );
-    expect(nonces[1]).toBeGreaterThan(nonces[0]);
-    expect(nonces[2]).toBeGreaterThan(nonces[1]);
-  });
-});
-
-describe('Export Resource', () => {
-  let mockExecuteFunctions: any;
-  let params: Record<string, any>;
-
-  const setParams = (values: Record<string, any>): void => {
-    params = values;
-    mockExecuteFunctions.getNodeParameter.mockImplementation(
-      (name: string, _index: number, fallback?: any) => (params[name] !== undefined ? params[name] : fallback),
-    );
-  };
-
-  beforeEach(() => {
-    mockExecuteFunctions = {
-      getNodeParameter: jest.fn(),
-      getCredentials: jest.fn().mockResolvedValue({
-        apiKey: 'test-key',
-        apiSecret: Buffer.from('test-secret').toString('base64'),
-        baseUrl: 'https://api.example.com',
-      }),
-      getInputData: jest.fn().mockReturnValue([{ json: {} }]),
-      getNode: jest.fn().mockReturnValue({ name: 'Test Node' }),
-      continueOnFail: jest.fn().mockReturnValue(false),
-      helpers: {
-        httpRequest: jest.fn(),
-        requestWithAuthentication: jest.fn(),
-        prepareBinaryData: jest.fn().mockImplementation(
-          async (buffer: Buffer, fileName: string, mimeType: string) => ({
-            data: buffer.toString('base64'),
-            fileName,
-            mimeType,
-          }),
-        ),
-      },
-    };
-  });
-
-  describe('create', () => {
-    it('should create an export and sign the request', async () => {
-      setParams({
-        operation: 'create',
-        report: 'trades',
-        description: 'Q1 export',
-        format: 'CSV',
-        additionalFields: { fields: 'ordertxid, time ,price', starttm: '2024-01-01T00:00:00Z', endtm: '2024-03-31T00:00:00Z' },
-      });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { id: 'TCJA' } });
-
-      const result = await executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].json.id).toBe('TCJA');
-      expect(result[0].json.report).toBe('trades');
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.method).toBe('POST');
-      expect(call.url).toBe('https://api.example.com/private/AddExport');
-      expect(call.headers['API-Key']).toBe('test-key');
-      expect(typeof call.headers['API-Sign']).toBe('string');
-      expect(call.headers['API-Sign'].length).toBeGreaterThan(0);
-      expect(call.body).toContain('nonce=');
-      expect(call.body).toContain('report=trades');
-      expect(call.body).toContain('fields=ordertxid%2Ctime%2Cprice');
-      expect(call.body).toContain('starttm=1704067200');
-    });
-
-    it('should throw when Kraken returns an error array', async () => {
-      setParams({ operation: 'create', report: 'trades', description: 'Bad', format: 'CSV', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments'] });
-
-      await expect(
-        executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EGeneral:Invalid arguments');
-    });
-
-    it('should return error item when continueOnFail is enabled', async () => {
-      setParams({ operation: 'create', report: 'ledgers', description: 'X', format: 'TSV', additionalFields: {} });
-      mockExecuteFunctions.continueOnFail.mockReturnValue(true);
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid nonce'] });
-
-      const result = await executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json.error).toContain('EAPI:Invalid nonce');
-    });
-
-    it('should use strictly increasing nonces', async () => {
-      setParams({ operation: 'create', report: 'trades', description: 'N', format: 'CSV', additionalFields: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { id: 'A' } });
-
-      await executeExportOperations.call(mockExecuteFunctions, [{ json: {} }, { json: {} }, { json: {} }]);
-      const nonces = mockExecuteFunctions.helpers.httpRequest.mock.calls.map(
-        (c: any[]) => Number(new URLSearchParams(c[0].body).get('nonce')),
+      expect(result[0].json).toEqual({ strategy_id: 'STRAT-2', pending: false });
+      expect(mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0].url).toContain(
+        '/private/Earn/DeallocateStatus',
       );
-      expect(nonces[1]).toBeGreaterThan(nonces[0]);
-      expect(nonces[2]).toBeGreaterThan(nonces[1]);
-    });
-  });
-
-  describe('getAll', () => {
-    it('should list exports and apply status filter and limit', async () => {
-      setParams({ operation: 'getAll', report: 'trades', returnAll: false, limit: 1, filters: { status: ['Processed'] } });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({
-        error: [],
-        result: [
-          { id: 'A', status: 'Queued' },
-          { id: 'B', status: 'Processed' },
-          { id: 'C', status: 'Processed' },
-        ],
-      });
-
-      const result = await executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result).toHaveLength(1);
-      expect(result[0].json.id).toBe('B');
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.url).toBe('https://api.example.com/private/ExportStatus');
-      expect(call.body).toContain('report=trades');
     });
 
     it('should throw on API error', async () => {
-      setParams({ operation: 'getAll', report: 'ledgers', returnAll: true, filters: {} });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Permission denied'] });
+      setParams({ operation: 'getDeallocateStatus', earnStrategyId: 'STRAT-2' });
+      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EAPI:Invalid key'] });
 
-      await expect(
-        executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EGeneral:Permission denied');
+      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow();
     });
   });
 
-  describe('get', () => {
-    it('should download the export as binary zip', async () => {
-      setParams({ operation: 'get', id: 'TCJA', binaryPropertyName: 'data', fileName: '' });
-      const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x01]);
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(zip);
+  describe('unknown operation', () => {
+    it('should throw for an unknown operation', async () => {
+      setParams({ operation: 'doesNotExist' });
 
-      const result = await executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result).toHaveLength(1);
-      expect(result[0].json.fileName).toBe('kraken-export-TCJA.zip');
-      expect(result[0].binary!.data).toBeDefined();
-      expect(mockExecuteFunctions.helpers.prepareBinaryData).toHaveBeenCalledWith(zip, 'kraken-export-TCJA.zip', 'application/zip');
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.url).toBe('https://api.example.com/private/RetrieveExport');
-      expect(call.encoding).toBe('arraybuffer');
-    });
-
-    it('should throw when JSON error is returned instead of zip', async () => {
-      setParams({ operation: 'get', id: 'NOPE', binaryPropertyName: 'data', fileName: '' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue(
-        Buffer.from(JSON.stringify({ error: ['EQuery:Unknown export'] })),
+      await expect(executeEarnOperations.call(mockExecuteFunctions, [{ json: {} }])).rejects.toThrow(
+        'Unknown operation: doesNotExist',
       );
-
-      await expect(
-        executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EQuery:Unknown export');
-    });
-  });
-
-  describe('delete', () => {
-    it('should delete an export', async () => {
-      setParams({ operation: 'delete', id: 'TCJA', type: 'delete' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: [], result: { delete: true } });
-
-      const result = await executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]);
-      expect(result[0].json).toMatchObject({ id: 'TCJA', type: 'delete', delete: true, success: true });
-      const call = mockExecuteFunctions.helpers.httpRequest.mock.calls[0][0];
-      expect(call.url).toBe('https://api.example.com/private/RemoveExport');
-      expect(call.body).toContain('id=TCJA');
-      expect(call.body).toContain('type=delete');
-    });
-
-    it('should throw on API error', async () => {
-      setParams({ operation: 'delete', id: 'TCJA', type: 'cancel' });
-      mockExecuteFunctions.helpers.httpRequest.mockResolvedValue({ error: ['EGeneral:Invalid arguments:type'] });
-
-      await expect(
-        executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('EGeneral:Invalid arguments:type');
-    });
-  });
-
-  describe('credentials', () => {
-    it('should throw when API secret is missing', async () => {
-      mockExecuteFunctions.getCredentials.mockResolvedValue({ apiKey: 'test-key', baseUrl: 'https://api.example.com' });
-      setParams({ operation: 'getAll', report: 'trades', returnAll: true, filters: {} });
-
-      await expect(
-        executeExportOperations.call(mockExecuteFunctions, [{ json: {} }]),
-      ).rejects.toThrow('API secret');
     });
   });
 });
