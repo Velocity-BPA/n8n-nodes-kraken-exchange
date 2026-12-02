@@ -4235,7 +4235,7 @@ async function depositKrakenRequest(
     } else if (message.toLowerCase().includes('otp')) {
       description = 'This API key has two-factor authentication enabled. Provide the Two-Factor Password (OTP).';
     }
-    throw new NodeApiError(this.getNode(), response as any, { message, description });
+    throw new NodeApiError(this.getNode(), { ...(response as any), message } as any, { message, description });
   }
 
   return response ? response.result : undefined;
