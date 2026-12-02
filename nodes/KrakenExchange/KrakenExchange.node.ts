@@ -1774,7 +1774,7 @@ export class KrakenExchange implements INodeType {
       description: 'Whether to output one item per ledger entry (with its ID in "ledgerId") instead of the raw keyed object',
     },
   ],
-},,
+},
 {
   displayName: 'Asset',
   name: 'asset',
