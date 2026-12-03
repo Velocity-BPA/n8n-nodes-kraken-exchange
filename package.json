@@ -1,6 +1,6 @@
 {
   "name": "@velocity-bpa/n8n-nodes-kraken-exchange",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "n8n community node for the Kraken Exchange Spot REST API. Covers public market data, trading (orders, batch orders, dead-man's switch), trade history and positions, account balances and exports, ledgers, deposits, withdrawals, and Kraken Earn. Private requests are signed with HMAC-SHA512.",
   "license": "SEE LICENSE IN LICENSE.md",
   "homepage": "https://github.com/velocity-bpa/n8n-nodes-kraken-exchange",
