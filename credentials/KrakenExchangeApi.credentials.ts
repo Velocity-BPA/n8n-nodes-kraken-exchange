@@ -17,7 +17,8 @@ import type { ICredentialType, INodeProperties } from 'n8n-workflow';
  * so the Base URL below should keep the "/0" suffix.
  */
 export class KrakenExchangeApi implements ICredentialType {
-	name = 'krakenExchangeApi';
+	// Must equal the credential name the node asks for (see test/CredentialName.test.ts).
+	name = 'krakenexchangeApi';
 
 	displayName = 'Kraken Exchange API';
 
